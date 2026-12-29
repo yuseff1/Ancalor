@@ -1,24 +1,60 @@
 package com.ancalor.app
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import com.ancalor.app.ui.AncalorError
 import com.ancalor.app.ui.AncalorScreen
 import com.ancalor.app.ui.AncalorUiState
 import com.ancalor.app.ui.AppLanguage
+import com.ancalor.app.ui.DebugMetrics
 import com.ancalor.app.ui.EyeState
+import com.ancalor.app.ui.PermissionScreen
 import com.ancalor.app.ui.theme.AncalorTheme
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        private const val TAG = "AncalorBench"
+    }
 
     private var uiState by mutableStateOf(AncalorUiState())
+    private var hasMicPermission by mutableStateOf(false)
+    private var nativeHandle: Long = 0L
+    private val audioPipeline = AudioPipeline()
+    private val worker = Executors.newSingleThreadExecutor()
+
+    private val micPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        hasMicPermission = granted
+        if (granted) {
+            startVoiceService()
+            uiState = uiState.copy(error = null, eyeState = EyeState.IDLE, micEnabled = true)
+        } else {
+            uiState = uiState.copy(
+                micEnabled = false,
+                eyeState = EyeState.MUTED,
+                error = AncalorError("Mic blocked.", "Open settings."),
+            )
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,58 +62,86 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
+        hasMicPermission = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (hasMicPermission) {
+            startVoiceService()
+        }
         applyDebugIntent(intent)
 
         setContent {
             AncalorTheme {
-                AncalorScreen(
-                    uiState = uiState,
-                    onToggleMic = {
-                        val nextMic = !uiState.micEnabled
-                        uiState = uiState.copy(
-                            micEnabled = nextMic,
-                            eyeState = if (nextMic) EyeState.IDLE else EyeState.MUTED,
-                        )
-                    },
-                    onOpenSettings = { uiState = uiState.copy(settingsOpen = true) },
-                    onDismissSettings = { uiState = uiState.copy(settingsOpen = false) },
-                    onCycleVoice = {
-                        val next = if (uiState.voiceName == "Lessac") "Davefx" else "Lessac"
-                        uiState = uiState.copy(voiceName = next)
-                    },
-                    onToggleLanguage = {
-                        val next = if (uiState.language == AppLanguage.EN) AppLanguage.ES else AppLanguage.EN
-                        uiState = uiState.copy(language = next)
-                    },
-                    onToggleSubtitles = { enabled ->
-                        uiState = uiState.copy(
-                            subtitlesEnabled = enabled,
-                            subtitleText = if (enabled) "Good morning, I am ready whenever you are." else null,
-                        )
-                    },
-                    onToggleBody = {
-                        uiState = uiState.copy(bodyConnected = !uiState.bodyConnected)
-                    },
-                    onErrorAction = {
-                        uiState = uiState.copy(error = null)
-                    },
-                    onToggleDebugOverlay = {
-                        uiState = uiState.copy(debugOverlayVisible = !uiState.debugOverlayVisible)
-                    },
-                    onDebugNextState = {
-                        val states = EyeState.entries
-                        val next = states[(states.indexOf(uiState.eyeState) + 1) % states.size]
-                        uiState = uiState.copy(
-                            eyeState = next,
-                            micEnabled = next != EyeState.MUTED,
-                            subtitleText = if (uiState.subtitlesEnabled && next == EyeState.SPEAKING) {
-                                "Good morning, I am ready whenever you are."
+                if (!hasMicPermission && !BuildConfig.DEBUG) {
+                    PermissionScreen(
+                        sentence = "Ancalor needs the mic to hear you. It never leaves this phone.",
+                        buttonLabel = "Allow microphone",
+                        onContinue = { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+                    )
+                } else {
+                    AncalorScreen(
+                        uiState = uiState,
+                        onToggleMic = {
+                            if (!hasMicPermission) {
+                                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                return@AncalorScreen
+                            }
+                            if (audioPipeline.isSpeaking()) {
+                                val stopMs = audioPipeline.triggerBargeIn()
+                                if (nativeHandle != 0L) {
+                                    NativeBridge.nativeBargeIn(nativeHandle)
+                                }
+                                Log.i(TAG, "barge_in_stop_ms=$stopMs")
+                                uiState = uiState.copy(eyeState = EyeState.LISTENING, micEnabled = true)
                             } else {
-                                uiState.subtitleText
-                            },
-                        )
-                    },
-                )
+                                val nextMic = !uiState.micEnabled
+                                uiState = uiState.copy(
+                                    micEnabled = nextMic,
+                                    eyeState = if (nextMic) EyeState.IDLE else EyeState.MUTED,
+                                )
+                            }
+                        },
+                        onOpenSettings = { uiState = uiState.copy(settingsOpen = true) },
+                        onDismissSettings = { uiState = uiState.copy(settingsOpen = false) },
+                        onCycleVoice = {
+                            val next = if (uiState.voiceName == "Lessac") "Davefx" else "Lessac"
+                            uiState = uiState.copy(voiceName = next)
+                        },
+                        onToggleLanguage = {
+                            val next = if (uiState.language == AppLanguage.EN) AppLanguage.ES else AppLanguage.EN
+                            uiState = uiState.copy(language = next)
+                        },
+                        onToggleSubtitles = { enabled ->
+                            uiState = uiState.copy(
+                                subtitlesEnabled = enabled,
+                                subtitleText = if (enabled) uiState.subtitleText else null,
+                            )
+                        },
+                        onToggleBody = {
+                            uiState = uiState.copy(bodyConnected = !uiState.bodyConnected)
+                        },
+                        onErrorAction = {
+                            val intent = Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", packageName, null),
+                            )
+                            startActivity(intent)
+                        },
+                        onToggleDebugOverlay = {
+                            uiState = uiState.copy(debugOverlayVisible = !uiState.debugOverlayVisible)
+                        },
+                        onDebugNextState = {
+                            val states = EyeState.entries
+                            val next = states[(states.indexOf(uiState.eyeState) + 1) % states.size]
+                            uiState = uiState.copy(
+                                eyeState = next,
+                                micEnabled = next != EyeState.MUTED,
+                            )
+                        },
+                    )
+                }
             }
         }
     }
@@ -85,6 +149,23 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         applyDebugIntent(intent)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        audioPipeline.release()
+        if (nativeHandle != 0L) {
+            NativeBridge.nativeDestroy(nativeHandle)
+            nativeHandle = 0L
+        }
+        worker.shutdownNow()
+    }
+
+    private fun startVoiceService() {
+        ContextCompat.startForegroundService(
+            this,
+            Intent(this, AncalorForegroundService::class.java),
+        )
     }
 
     private fun applyDebugIntent(intent: Intent?) {
@@ -108,5 +189,110 @@ class MainActivity : ComponentActivity() {
                 error = AncalorError("Mic blocked.", "Open settings."),
             )
         }
+        if (intent.getBooleanExtra("run_bench_phase5", false)) {
+            runInAppPhase5Benchmark()
+        }
+    }
+
+    private fun runInAppPhase5Benchmark() {
+        worker.execute {
+            if (!NativeBridge.ensureLoaded()) {
+                Log.e(TAG, "JNI load failed: ${NativeBridge.loadError}")
+                runOnUiThread {
+                    uiState = uiState.copy(error = AncalorError("Voice core missing.", "Retry."))
+                }
+                return@execute
+            }
+            val baseDir = getExternalFilesDir(null) ?: return@execute
+            val modelsDir = File(baseDir, "models")
+            val wavsDir = File(baseDir, "wavs")
+            val espeakDir = File(baseDir, "espeak-ng-data")
+
+            if (nativeHandle == 0L) {
+                nativeHandle = NativeBridge.nativeCreate(
+                    File(modelsDir, "ggml-tiny-q5_1.bin").absolutePath,
+                    File(modelsDir, "Llama-3.2-1B-Instruct-Q4_0.gguf").absolutePath,
+                    File(modelsDir, "en_US-lessac-low.onnx").absolutePath,
+                    espeakDir.absolutePath,
+                )
+            }
+            if (nativeHandle == 0L) {
+                Log.e(TAG, "nativeCreate returned 0")
+                return@execute
+            }
+
+            val wavFiles = listOf("en_01.wav", "en_02.wav", "en_03.wav", "en_05.wav")
+                .map { File(wavsDir, it) }
+                .filter { it.exists() }
+            if (wavFiles.isEmpty()) {
+                Log.e(TAG, "No golden WAV files in ${wavsDir.absolutePath}")
+                return@execute
+            }
+            val pcms = wavFiles.map { loadWavPcm16(it) }
+
+            // 1 warmup + 20 timed turns with eyes animating on screen
+            val totals = mutableListOf<Double>()
+            for (iter in -1 until 20) {
+                val pcm = pcms[(if (iter < 0) 0 else iter) % pcms.size]
+                runOnUiThread { uiState = uiState.copy(eyeState = EyeState.THINKING) }
+                val ok = NativeBridge.nativeProcessTurn(nativeHandle, pcm)
+                if (!ok) continue
+                val totalMs = NativeBridge.nativeGetLastTotalMs(nativeHandle)
+                val sttMs = NativeBridge.nativeGetLastSttMs(nativeHandle)
+                val reply = NativeBridge.nativeGetLastReply(nativeHandle)
+                if (iter >= 0) {
+                    totals.add(totalMs)
+                    Log.i(TAG, "turn=${iter + 1} total_ms=%.1f stt_ms=%.1f reply='%s'".format(totalMs, sttMs, reply))
+                }
+                runOnUiThread {
+                    uiState = uiState.copy(
+                        eyeState = EyeState.SPEAKING,
+                        subtitleText = reply,
+                        debugMetrics = DebugMetrics(voiceLoopMs = totalMs.toInt()),
+                    )
+                }
+            }
+            totals.sort()
+            if (totals.isNotEmpty()) {
+                val med = totals[totals.size / 2]
+                val p90 = totals[((totals.size * 0.9).toInt()).coerceAtMost(totals.size - 1)]
+                Log.i(TAG, "PHASE5_LOOP n=${totals.size} median_ms=%.1f p90_ms=%.1f".format(med, p90))
+            }
+
+            // 10/10 barge-in stop latency test (<= 300 ms gate)
+            val bargeInMsList = mutableListOf<Long>()
+            val syntheticTone = ShortArray(16000) { i -> ((i % 64) * 200).toShort() }
+            for (i in 1..10) {
+                val playThread = Thread { audioPipeline.playPcm16(syntheticTone) }
+                playThread.start()
+                Thread.sleep(120)
+                val stopMs = audioPipeline.triggerBargeIn()
+                NativeBridge.nativeBargeIn(nativeHandle)
+                playThread.join(500)
+                bargeInMsList.add(stopMs)
+                Log.i(TAG, "barge_in=$i stop_ms=$stopMs")
+            }
+            Log.i(TAG, "PHASE5_BARGE_IN pass=${bargeInMsList.count { it <= 300 }} / 10 max_ms=${bargeInMsList.maxOrNull()}")
+            runOnUiThread { uiState = uiState.copy(eyeState = EyeState.IDLE) }
+        }
+    }
+
+    private fun loadWavPcm16(file: File): ShortArray {
+        val bytes = file.readBytes()
+        var pos = 12
+        while (pos + 8 <= bytes.size) {
+            val tag = String(bytes, pos, 4)
+            val size = ByteBuffer.wrap(bytes, pos + 4, 4).order(ByteOrder.LITTLE_ENDIAN).int
+            pos += 8
+            if (tag == "data") {
+                val avail = minOf(size, bytes.size - pos)
+                val count = avail / 2
+                val out = ShortArray(count)
+                ByteBuffer.wrap(bytes, pos, count * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(out)
+                return out
+            }
+            pos += size
+        }
+        return ShortArray(0)
     }
 }

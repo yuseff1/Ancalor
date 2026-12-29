@@ -153,3 +153,4 @@ the log.
 ## Confirmed feedback
 
 - 2026-12-29: minimal, black, original good icons, no metadata, clean. (Yusef)
+- 2026-12-29: approved Phase 5 Step 1 fake-state screenshots (eyes, 7 custom icons, Settings sheet, subtitles, error bar) on Redmi Note 14 5G. (Yusef)

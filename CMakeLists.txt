@@ -108,4 +108,42 @@ if(ANCALOR_ENABLE_NATIVE_ENGINES)
       -Wpedantic
       -Werror
   )
+
+  option(ANCALOR_BUILD_JNI "Build libancalor_jni.so for the Android APK" OFF)
+  if(ANCALOR_BUILD_JNI)
+    add_library(ancalor_jni SHARED
+      core/src/jni/ancalor_jni.cpp
+    )
+    target_include_directories(ancalor_jni
+      PRIVATE
+        ${ANCALOR_DEPS_ROOT}/llama.cpp/include
+        ${ANCALOR_DEPS_ROOT}/llama.cpp/ggml/include
+        ${ANCALOR_DEPS_ROOT}/whisper.cpp/include
+        ${ANCALOR_DEPS_ROOT}/piper1-gpl/libpiper/install/include
+    )
+    target_link_directories(ancalor_jni
+      PRIVATE
+        ${ANCALOR_DEPS_ROOT}/llama.cpp/build/bin
+        ${ANCALOR_DEPS_ROOT}/whisper.cpp/build/bin
+        ${ANCALOR_DEPS_ROOT}/piper1-gpl/libpiper/install/lib
+    )
+    target_link_libraries(ancalor_jni
+      PRIVATE
+        ancalor_core
+        llama
+        whisper
+        piper
+        ggml
+        ggml-base
+        ggml-cpu
+        onnxruntime
+    )
+    target_compile_options(ancalor_jni
+      PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+        -Werror
+    )
+  endif()
 endif()
