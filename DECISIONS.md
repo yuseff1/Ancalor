@@ -31,3 +31,8 @@ Every model, library, or architectural choice is logged here in 3 lines: picked,
 - Picked: 2 threads pinned to Cortex-A78 cores 6 and 7 (`9.04 ± 0.05 tok/s` tg64, `40.10 tok/s` pp32).
 - Alternatives: 4 threads (`7.36 tok/s`) or 6 threads (`7.50 tok/s`) spanning Cortex-A55 little cores.
 - Why: On Dimensity 7025-Ultra (2x A78 + 6x A55), adding little cores causes ggml barrier straggling that drops generation speed by 18% while generating more heat.
+
+## 2026-12-29: `whisper.cpp` `ggml-base-q5_1.bin` + Silero VAD `v6.2.0` for Phase 2
+- Picked: Multilingual `ggml-base-q5_1.bin` (56.9 MB) paired with built-in `whisper-cli --vad` using `ggml-silero-v6.2.0.bin` (0.8 MB).
+- Alternatives: `ggml-tiny.bin` (lower Spanish accuracy) or `ggml-small-q5_1.bin` (181 MB, slower on CPU).
+- Why: `base-q5_1` fits our tightened 277 MB STT RAM slice (after measuring 2,392 MB LLM RSS) while supporting both English and Spanish.

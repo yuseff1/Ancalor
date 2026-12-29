@@ -12,3 +12,6 @@ Every third-party dependency used by Ancalor, its license, and what that means f
 | `microsoft/onnxruntime` (`onnxruntime-android`) | `1.22.0` | MIT | Permissive. Allowed in open-source or closed-source builds with copyright notice. |
 | `Catch2` (desktop unit tests only) | Ubuntu `catch2` package (dev/test only) | BSL-1.0 (Boost Software License) | Permissive. Test-only dependency; not linked into Android runtime binaries. |
 | `Qwen/Qwen3-VL-2B-Instruct-GGUF` | `Q4_K_M` (`089d75c5...`) | Apache-2.0 | Permissive. Allowed in open-source or closed-source builds with license and notice. |
+| `ggerganov/whisper.cpp` (`ggml-base-q5_1.bin`) | `422f1ae4...` | MIT | Permissive. Allowed in open-source or closed-source builds with copyright notice. |
+| `Silero VAD` (`ggml-silero-v6.2.0.bin`) | `v6.2.0` (`2aa269b7...`) | MIT | Permissive. Allowed in open-source or closed-source builds with copyright notice. |
+| `rhasspy/piper-voices` (`en_US-lessac-medium`, `es_ES-davefx-medium`) | medium ONNX | MIT | Permissive voice model weights (note: `libpiper` runtime itself remains GPL-3.0). |

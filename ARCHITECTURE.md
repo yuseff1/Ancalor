@@ -123,3 +123,51 @@ Phase 1 CLI invocation contract:
 | Generation throughput (minute 0) | >= 8.0 tok/s |
 | Generation throughput (minute 10) | Recorded (thermal throttling baseline) |
 | Peak RSS | <= 1,456 MB (inside 3,737 MB total RAM budget) |
+
+---
+
+## Phase 2: Ears (Silero VAD + whisper.cpp)
+
+Phase 2 verifies local speech-to-text with Voice Activity Detection on the target phone (`24094RAD4G`), using deterministic 16 kHz mono WAV inputs (10 English + 10 Spanish golden sentences + a 5-second utterance) and Termux live mic capture where `termux-api` is available.
+
+### Components
+
+1. `whisper-cli` (`ggml-org/whisper.cpp@c331e9c`): runs both Silero VAD (`--vad -vm ggml-silero-v6.2.0.bin`) and Whisper transcription (`-m ggml-base-q5_1.bin`) in one native ARM64 process.
+2. `ggml-silero-v6.2.0.bin` (0.8 MB, SHA256 verified): detects speech start/end so silence is stripped before Whisper runs.
+3. `ggml-base-q5_1.bin` (56.9 MB, SHA256 verified): multilingual (English + Spanish) quantized Whisper Base model chosen to stay well within `RAM_BUDGET.md` and hit `< 2 s` latency on a 5 s utterance.
+4. `bench/data/phase2_sentences.tsv` + `scripts/bench_phase2.sh`: 20 fixed test sentences (10 EN, 10 ES) rendered to 16 kHz mono WAVs using Piper TTS (`en_US-lessac-medium`, `es_ES-davefx-medium`) + `sox`, plus a 5.0 s utterance benchmark (`N = 20` runs, median and p90) and exact Word Error Rate (WER) calculation.
+
+### Data flow (Phase 2)
+
+```text
+16 kHz mono PCM WAV (golden clip or live mic)
+  -> whisper-cli --vad -vm ggml-silero-v6.2.0.bin -m ggml-base-q5_1.bin -t <threads> -l <en|es> -nt
+  -> transcript text + elapsed wall-clock latency (ms)
+  -> scripts/bench_phase2.sh computes exact WER (EN & ES) + 5 s latency (median & p90)
+```
+
+### Threads and ownership
+
+- Thread count is swept on `24094RAD4G` (`-t 2` pinned to Cortex-A78 cores `6,7` vs `-t 4` vs `-t 6`) before running the N=20 latency gate.
+- Single process per utterance; no shared mutable state.
+
+### Interfaces
+
+Phase 2 CLI invocation contract:
+- `whisper-cli -m <whisper.bin> --vad -vm <silero.bin> -f <16khz.wav> -l <en|es> -t <threads> -nt -np`
+
+### Failure modes and handling
+
+| Failure mode | Cause | Handling |
+|---|---|---|
+| 5 s utterance latency >= 2.0 s | Model too large or sub-optimal thread/core pinning | Sweep `-t 2` (`taskset -c 6,7`) vs `-t 4`; if `base-q5_1` exceeds 2.0 s, stop and report before switching to `tiny` (Rule 8). |
+| High WER on Spanish or English | Wrong sample rate (must be 16 kHz mono) or language flag | Enforce 16 kHz mono 16-bit PCM via `sox` and pass explicit `-l en` / `-l es` (or measure auto-detect separately). |
+| `termux-microphone-record` unavailable | Termux:API Android companion app not installed or mic permission denied | Report honestly in known limitations and run full golden WAV gate first; never fake live mic capture. |
+
+### Latency budget (Phase 2 gate)
+
+| Metric | Gate requirement |
+|---|---|
+| 5 s utterance transcription after speech ends (median) | < 2,000 ms |
+| 20-sentence WER (10 EN + 10 ES) | Measured and logged in `BENCHMARKS.md` |
+| Peak RSS | <= 277 MB (inside 3,737 MB total RAM budget) |

@@ -2,11 +2,11 @@
 set -euo pipefail
 
 # Downloads and SHA256-verifies model weights into models/ (gitignored).
-# Usage: ./scripts/download_models.sh [phase1|all]
+# Usage: ./scripts/download_models.sh [phase1|phase2|all]
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MODELS_DIR="${MODELS_DIR:-$ROOT_DIR/models}"
-TARGET="${1:-phase1}"
+TARGET="${1:-all}"
 
 mkdir -p "$MODELS_DIR"
 
@@ -44,12 +44,46 @@ download_phase1() {
     "089d75c52f4b7ffc56ba998ffc50aae89fcafc755f9e7208aacca281dca6c2ae"
 }
 
+download_phase2() {
+  download_verified \
+    "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin" \
+    "$MODELS_DIR/ggml-base-q5_1.bin" \
+    "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898"
+
+  download_verified \
+    "https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin" \
+    "$MODELS_DIR/ggml-silero-v6.2.0.bin" \
+    "2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987"
+
+  # Piper EN + ES medium voices (used for Phase 2 golden test synthesis and Phase 3 TTS)
+  download_verified \
+    "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx" \
+    "$MODELS_DIR/en_US-lessac-medium.onnx" \
+    "5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f"
+  curl -fSL --retry 3 -o "$MODELS_DIR/en_US-lessac-medium.onnx.json" \
+    "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json"
+
+  download_verified \
+    "https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_ES/davefx/medium/es_ES-davefx-medium.onnx" \
+    "$MODELS_DIR/es_ES-davefx-medium.onnx" \
+    "d2c9224e122321aac3c33343957fff4d0f465226cb74c66b0f520ca3f8c0dd07"
+  curl -fSL --retry 3 -o "$MODELS_DIR/es_ES-davefx-medium.onnx.json" \
+    "https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_ES/davefx/medium/es_ES-davefx-medium.onnx.json"
+}
+
 case "$TARGET" in
-  phase1|all)
+  phase1)
     download_phase1
     ;;
+  phase2)
+    download_phase2
+    ;;
+  all)
+    download_phase1
+    download_phase2
+    ;;
   *)
-    echo "Usage: $0 [phase1|all]" >&2
+    echo "Usage: $0 [phase1|phase2|all]" >&2
     exit 1
     ;;
 esac
