@@ -1,0 +1,33 @@
+# Ancalor runtime configuration
+# Every path, threshold, and model parameter lives here instead of hardcoded constants.
+# Phase 0 populates toolchain paths and device limits; later phases add model paths.
+
+[device]
+model_id = "24094RAD4G"
+ram_budget_mb = 3740 # Hard ceiling: 50% of 7.3 GiB reported RAM
+cpu_threads_generation = 4
+cpu_threads_batch = 4
+
+[paths]
+# Root workspace on the Android device (Termux)
+android_workspace = "~/ancalor"
+models_dir = "models"
+llama_cli = "~/ancalor/llama.cpp/build/bin/llama-cli"
+llama_bench = "~/ancalor/llama.cpp/build/bin/llama-bench"
+whisper_cli = "~/ancalor/whisper.cpp/build/bin/whisper-cli"
+piper_bin = "~/ancalor/piper1-gpl/libpiper/install/bin/piper_exe"
+piper_lib_dir = "~/ancalor/piper1-gpl/libpiper/install/lib"
+
+[audio]
+sample_rate_hz = 16000
+channels = 1
+ring_buffer_frames = 32768
+
+[latency_budget_ms]
+vad_end_of_speech = 200
+stt_max = 600
+llm_ttft_max = 500
+tts_first_audio_max = 200
+total_voice_loop_max = 1500
+barge_in_stop_max = 300
+esp32_emotion_max = 200

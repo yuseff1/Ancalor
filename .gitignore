@@ -1,0 +1,29 @@
+# Build outputs
+build/
+build-*/
+cmake-build-*/
+*.o
+*.obj
+*.a
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+
+# Model weights (downloaded by scripts/download_models.sh, never committed)
+models/
+*.gguf
+*.bin
+*.onnx
+*.onnx.json
+*.aar
+
+# Local tools and IDE/OS junk
+.tools/
+.cache/
+.vscode/
+.idea/
+compile_commands.json
+.DS_Store
+Thumbs.db
