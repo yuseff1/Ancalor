@@ -231,8 +231,8 @@ int run_voice_loop(const CliArgs& args) {
     return 1;
   }
   llama_context_params cparams = llama_context_default_params();
-  cparams.n_ctx = 1024;
-  cparams.n_batch = 256;
+  cparams.n_ctx = 512;
+  cparams.n_batch = 64;
   cparams.n_threads = 2;
   cparams.n_threads_batch = 2;
   LlamaContextPtr lctx(llama_init_from_model(model.get(), cparams));
@@ -282,16 +282,17 @@ int run_voice_loop(const CliArgs& args) {
   SpscRingBuffer<std::int16_t> audio_rb(65536);
   OrchestratorStateMachine sm;
   EmotionParser emotion_parser;
-  SentenceChunker chunker(2, 3);
+  SentenceChunker chunker(2, 2);
 
   std::vector<double> stt_latencies;
   std::vector<double> llm_tts_latencies;
   std::vector<double> total_latencies;
 
   std::cout << "=== Phase 3 Voice Loop Benchmark (N=" << args.runs << ", ac=" << args.audio_ctx
-            << ") ===\n";
+            << ", +1 warmup) ===\n";
 
-  for (int turn = 0; turn < args.runs; ++turn) {
+  for (int iter = -1; iter < args.runs; ++iter) {
+    const int turn = iter < 0 ? 0 : iter;
     const auto& pcm16 = wav_pcms[static_cast<std::size_t>(turn) % wav_pcms.size()];
     audio_rb.clear();
     const std::size_t pushed = audio_rb.push(pcm16);
@@ -431,14 +432,18 @@ int run_voice_loop(const CliArgs& args) {
       const double stt_ms = sm.last_timings().stt_ms().value_or(0.0);
       const double llm_tts_ms = sm.last_timings().llm_plus_tts_first_audio_ms().value_or(0.0);
       const double tot_ms = sm.last_timings().end_of_speech_to_first_audio_ms().value_or(0.0);
-      stt_latencies.push_back(stt_ms);
-      llm_tts_latencies.push_back(llm_tts_ms);
-      total_latencies.push_back(tot_ms);
-      std::printf(
-          "turn=%02d total=%.1fms (stt=%.1f prompt=%.1f/%zutok gen=%.1f/%dtok tts=%.1f) "
-          "samples=%zu tx='%s' chunk='%s'\n",
-          turn + 1, tot_ms, stt_ms, llm_prompt_ms, user_tokens.size(), llm_gen_ms, gen_tokens,
-          tts_ms, first_pcm_samples, transcript.c_str(), first_chunk_text.c_str());
+      if (iter >= 0) {
+        stt_latencies.push_back(stt_ms);
+        llm_tts_latencies.push_back(llm_tts_ms);
+        total_latencies.push_back(tot_ms);
+        std::printf(
+            "turn=%02d total=%.1fms (stt=%.1f prompt=%.1f/%zutok gen=%.1f/%dtok tts=%.1f) "
+            "samples=%zu tx='%s' chunk='%s'\n",
+            iter + 1, tot_ms, stt_ms, llm_prompt_ms, user_tokens.size(), llm_gen_ms, gen_tokens,
+            tts_ms, first_pcm_samples, transcript.c_str(), first_chunk_text.c_str());
+      } else {
+        std::printf("warmup total=%.1fms (discarded)\n", tot_ms);
+      }
       (void)sm.on_event(Event::kPlaybackComplete);
     }
   }

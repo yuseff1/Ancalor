@@ -78,9 +78,9 @@ download_phase3() {
     "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7"
 
   download_verified \
-    "https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf" \
-    "$MODELS_DIR/Llama-3.2-1B-Instruct-Q4_K_M.gguf" \
-    "6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83"
+    "https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_0.gguf" \
+    "$MODELS_DIR/Llama-3.2-1B-Instruct-Q4_0.gguf" \
+    "fa0390e7c043f89ae1847bd6682d748041a99d4ef3de0e0b27d33b6af97a8be8"
 
   download_verified \
     "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/low/en_US-lessac-low.onnx" \
