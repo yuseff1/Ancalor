@@ -53,7 +53,7 @@ def edit_distance(ref: list[str], hyp: list[str]) -> int:
             cur = dp[j]
             cost = 0 if r == h else 1
             dp[j] = min(dp[j] + 1, dp[j - 1] + 1, prev + cost)
-            prev = cu
+            prev = cur
     return dp[-1]
 
 
