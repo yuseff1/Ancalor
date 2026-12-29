@@ -9,11 +9,15 @@ All gates are measured on the real target device (`24094RAD4G`, Redmi Note 14 5G
 
 ## Phase 0: Setup
 
-| Date | Device | Binary | Source / Commit | Build flags | `--help` status |
-|---|---|---|---|---|---|
-| 2026-12-29 | `24094RAD4G` | `llama-cli` | `ggml-org/llama.cpp@333ab2e` | `-G Ninja -DCMAKE_BUILD_TYPE=Release -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_CURL=OFF -DCMAKE_C/CXX_FLAGS='-march=armv8.2-a+fp16+dotprod'` | PASS |
-| 2026-12-29 | `24094RAD4G` | `whisper-cli` | `ggml-org/whisper.cpp@c331e9c` | `-G Ninja -DCMAKE_BUILD_TYPE=Release -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DWHISPER_BUILD_TESTS=OFF -DCMAKE_C/CXX_FLAGS='-march=armv8.2-a+fp16+dotprod'` | PASS |
-| 2026-12-29 | `24094RAD4G` | `piper_exe` (+ `libpiper.so`) | `OHF-Voice/piper1-gpl@30dbae4` + `onnxruntime-android 1.22.0` | `-G Ninja -DCMAKE_BUILD_TYPE=Release -DONNXRUNTIME_DIR=~/morvaug/onnxruntime-android-1.22.0 -DPIPER_BUILD_TESTS=OFF -DCMAKE_C/CXX_FLAGS='-march=armv8.2-a+fp16+dotprod'` | PASS |
+- Repo commit: `b45380b`
+- Device verification command: `~/ancalor/bench_phase0.sh` (from `scripts/bench_phase0.sh`)
+- Desktop sanitizer command: `wsl -d Ubuntu-24.04 -- /mnt/d/Ancalor/scripts/build_desktop.sh` (Clang 18.1.3, ASan+UBSan, clang-format, clang-tidy, Catch2 1/1 PASS)
+
+| Date | Device | Git commit | Binary | Source / Commit | Build flags | `--help` status |
+|---|---|---|---|---|---|---|
+| 2026-12-29 | `24094RAD4G` | `b45380b` | `llama-cli` | `ggml-org/llama.cpp@333ab2e` | `-G Ninja -DCMAKE_BUILD_TYPE=Release -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_CURL=OFF -DCMAKE_C/CXX_FLAGS='-march=armv8.2-a+fp16+dotprod'` | PASS |
+| 2026-12-29 | `24094RAD4G` | `b45380b` | `whisper-cli` | `ggml-org/whisper.cpp@c331e9c` | `-G Ninja -DCMAKE_BUILD_TYPE=Release -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DWHISPER_BUILD_TESTS=OFF -DCMAKE_C/CXX_FLAGS='-march=armv8.2-a+fp16+dotprod'` | PASS |
+| 2026-12-29 | `24094RAD4G` | `b45380b` | `piper_exe` (+ `libpiper.so`) | `OHF-Voice/piper1-gpl@30dbae4` + `onnxruntime-android 1.22.0` | `-G Ninja -DCMAKE_BUILD_TYPE=Release -DONNXRUNTIME_DIR=~/ancalor/onnxruntime-android-1.22.0 -DPIPER_BUILD_TESTS=OFF -DCMAKE_C/CXX_FLAGS='-march=armv8.2-a+fp16+dotprod'` | PASS |
 
 ## Phase 1: Brain
 
