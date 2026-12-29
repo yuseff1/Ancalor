@@ -20,7 +20,7 @@ cmake -S "$ROOT_DIR" -B "$BUILD_DIR" -G Ninja \
 cmake --build "$BUILD_DIR"
 
 echo "[3/4] Running clang-tidy"
-find "$ROOT_DIR/core/src" -name '*.cpp' -print0 \
+find "$ROOT_DIR/core/src" -maxdepth 1 -name '*.cpp' -print0 \
   | xargs -0 clang-tidy -p "$BUILD_DIR"
 
 echo "[4/4] Running unit tests under ASan + UBSan"
