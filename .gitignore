@@ -2,6 +2,12 @@
 build/
 build-*/
 cmake-build-*/
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+*.apk
 *.o
 *.obj
 *.a

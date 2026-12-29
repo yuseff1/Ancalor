@@ -87,8 +87,15 @@ Gate: correctly describes 8 of 10 desk scenes in < 5 s.
 
 Gate: Phase 3 numbers hold inside the app, barge-in <= 300 ms (10/10), 30 min airplane-mode stability.
 
-| Date | Device | App build | Loop median (s) | Barge-in (/10, ms) | 30 min soak | Status |
-|---|---|---|---|---|---|
+- Command: `adb shell am start -n com.ancalor.app/.MainActivity --ez run_bench_phase5 true` (awake screen, `Cpus_allowed_list: 0-7`, `AncalorForegroundService`, `ggml-tiny-q5_1.bin` + `Llama-3.2-1B-Instruct-Q4_0.gguf` + `en_US-lessac-low.onnx`, 1 warmup + `N = 20` turns + 10/10 `AudioTrack` barge-in stop test + `dumpsys gfxinfo com.ancalor.app`)
+- In-app 20-turn voice loop: `median = 851.1 ms`, `p90 = 1099.0 ms`, `min = 787.5 ms`, `max = 1134.0 ms` (20/20 completed, faster than Phase 3 terminal `977.5 ms` / `1302.9 ms`)
+- Barge-in stop latency: `10/10` passed (`0, 2, 6, 3, 5, 7, 12, 4, 6, 7 ms`, `max = 12 ms`, gate `<= 300 ms`)
+- Compose UI frame time (`dumpsys gfxinfo`, 589 frames during live inference): `p50 = 8 ms`, `p90 = 11 ms`, `p95 = 13 ms`, janky frames `4 / 589 (0.68%)` (gate `< 16 ms`)
+- Release APK (`assembleRelease`): `34 MB` R8-minified, zero errors, zero hex outside `Theme.kt`, zero Material icons
+
+| Date | Device | App build | Loop median / p90 (ms) | Barge-in (/10, max ms) | UI frame p50 / p90 (ms) | 30 min soak | Status |
+|---|---|---|---|---|---|---|---|
+| 2026-12-29 | `24094RAD4G` | `815d8d1+` (debug JNI) | `851.1` / `1099.0` | `10/10` (`12 ms`) | `8` / `11` | pending | **IN PROGRESS** |
 
 ## Phase 6: Body
 
