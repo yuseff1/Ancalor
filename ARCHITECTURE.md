@@ -171,3 +171,73 @@ Phase 2 CLI invocation contract:
 | 5 s utterance transcription after speech ends (median) | < 2,000 ms |
 | 20-sentence WER (10 EN + 10 ES) | Measured and logged in `BENCHMARKS.md` |
 | Peak RSS | <= 277 MB (inside 3,737 MB total RAM budget) |
+
+---
+
+## Phase 3: Voice loop (C++20 orchestrator)
+
+Phase 3 builds the C++20 core library (`libancalor_core`) and native ARM64 terminal orchestrator (`ancalor_voice_loop`) that keeps Whisper, Silero VAD, Llama, and Piper resident in memory and streams LLM tokens directly into Piper sentence-by-sentence to beat the `< 1.5 s` end-of-speech-to-first-audio gate.
+
+### Components
+
+1. `Result<T>` (`core/include/ancalor/result.hpp`): explicit C++20 error/value return type (`std::variant<T, Error>`) marked `[[nodiscard]]`. No exceptions for control flow, no swallowed errors.
+2. `SpscRingBuffer<T>` (`core/include/ancalor/spsc_ring_buffer.hpp`): lock-free single-producer/single-consumer power-of-two ring buffer using `std::atomic<std::size_t>` with acquire/release ordering. Zero allocations and zero locks in `push()`/`pop()`.
+3. `Config` (`core/include/ancalor/config.hpp`, `core/src/config.cpp`): TOML subset parser reading `config/ancalor.toml` with documented defaults and explicit validation errors.
+4. `EmotionParser` (`core/include/ancalor/emotion_parser.hpp`, `core/src/emotion_parser.cpp`): incremental parser that extracts a leading `[emotion:<name>]` tag from streamed LLM text, emits the typed `Emotion` enum, and strips the tag before TTS.
+5. `SentenceChunker` (`core/include/ancalor/sentence_chunker.hpp`, `core/src/sentence_chunker.cpp`): accumulates streamed text chunks and flushes speakable segments early (first chunk flushes on `,`, `.`, `!`, `?`, `\n` once `>= 3` words; subsequent chunks flush on `.`, `!`, `?`, `\n`) so Piper starts speaking while the LLM is still generating.
+6. `OrchestratorStateMachine` (`core/include/ancalor/state_machine.hpp`, `core/src/state_machine.cpp`): explicit finite state machine with 6 states (`Idle`, `Listening`, `Transcribing`, `Thinking`, `Speaking`, `Interrupted`), typed events, deterministic transitions, and `std::chrono::steady_clock` stage latency tracking.
+7. Native engine wrappers (`core/src/native/`): RAII wrappers around `libwhisper.so`, `libllama.so`, and `libpiper.so` compiled on ARM64 with `-DANCALOR_ENABLE_NATIVE_ENGINES=ON`. `LlamaEngine` caches the system-prompt KV prefix (`n_sys_tokens`) so each user turn only evaluates the new user tokens.
+
+### Data flow (Phase 3)
+
+```text
+Audio source (mic / 16 kHz PCM WAV)
+  -> SpscRingBuffer<int16_t> (lock-free, no alloc)
+  -> Silero VAD detects end-of-speech -> t0 = steady_clock::now()
+  -> State: Listening -> Transcribing
+  -> WhisperEngine (resident ggml-base-q5_1, -t 4, greedy, ac=256) -> transcript
+  -> State: Transcribing -> Thinking
+  -> LlamaEngine (resident Qwen3VL-2B Q4_K_M, cached system KV, cores 6-7, -t 2)
+     -> streams tokens -> EmotionParser (strips [emotion:...])
+     -> SentenceChunker (flushes first clause/sentence)
+  -> State: Thinking -> Speaking
+  -> PiperEngine (resident libpiper.so + en/es ONNX) -> first PCM audio chunk
+  -> t1 = steady_clock::now()  (gate: t1 - t0 < 1,500 ms over N=20 turns)
+```
+
+### Threads and ownership
+
+| Thread | Owner | Responsibility | Synchronization |
+|---|---|---|---|
+| Audio producer thread (or WAV feeder) | Audio capture layer | Writes 16 kHz PCM frames into `SpscRingBuffer` | Lock-free `SpscRingBuffer::push` (release) |
+| Orchestrator main thread | `VoiceLoop` | Consumes audio, drives `OrchestratorStateMachine`, runs VAD -> Whisper -> LLM streaming -> Piper | Lock-free `SpscRingBuffer::pop` (acquire); `std::atomic<bool>` barge-in flag |
+| ggml worker threads | `libwhisper` / `libllama` | Internal tensor compute (OpenMP off) | Managed inside each C library; never run concurrently with each other |
+
+### Interfaces
+
+```cpp
+enum class State { Idle, Listening, Transcribing, Thinking, Speaking, Interrupted };
+enum class Event { SpeechStart, SpeechEnd, TranscriptReady, TranscriptEmpty,
+                   FirstAudioReady, PlaybackComplete, BargeIn, ErrorOccurred, Reset };
+enum class Emotion { Neutral, Happy, Angry, Thinking, Listening, Talking };
+```
+
+### Failure modes and handling
+
+| Failure mode | Cause | Handling |
+|---|---|---|
+| Ring buffer overflow | Producer outruns consumer during heavy CPU load | `push()` returns exact count written (never blocks or allocates); caller increments drop counter and logs it. |
+| Empty or silence-only transcript | Background noise tripped VAD | `Event::TranscriptEmpty` transitions `Transcribing -> Idle` without invoking LLM or TTS. |
+| Malformed or missing `[emotion:...]` tag | Small LLM omits tag | `EmotionParser` defaults to `Emotion::Neutral` after buffering past tag prefix and forwards all text to TTS unchanged. |
+| Barge-in during `Speaking` | User starts talking while Piper is playing | `Event::BargeIn` transitions `Speaking -> Interrupted -> Listening`, cancels remaining synthesis, and flushes playback buffer. |
+| Missing/invalid config key or model file | Bad `ancalor.toml` or missing download | `parse_config()` / engine init returns `Result<T>` error; caller prints exact reason and exits non-zero. |
+
+### Latency budget per stage (Phase 3 gate: < 1,500 ms total)
+
+| Stage | Target budget (ms) |
+|---|---|
+| Resident Whisper STT (`base-q5_1`, greedy, `ac=256`, `-t 4`) | <= 600 |
+| Resident LLM prompt eval (cached system KV, ~10 user tokens, cores 6-7) | <= 300 |
+| LLM first clause generation (4 to 6 tokens @ 9.0 tok/s) | <= 500 |
+| Piper first PCM audio synthesis (`libpiper.so` resident) | <= 100 |
+| **Total end-of-speech to first audio out** | **< 1,500 ms (median and p90 logged over N=20)** |

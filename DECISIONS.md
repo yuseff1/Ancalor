@@ -36,3 +36,8 @@ Every model, library, or architectural choice is logged here in 3 lines: picked,
 - Picked: Multilingual `ggml-base-q5_1.bin` (56.9 MB) paired with built-in `whisper-cli --vad` using `ggml-silero-v6.2.0.bin` (0.8 MB).
 - Alternatives: `ggml-tiny.bin` (lower Spanish accuracy) or `ggml-small-q5_1.bin` (181 MB, slower on CPU).
 - Why: `base-q5_1` fits our tightened 277 MB STT RAM slice (after measuring 2,392 MB LLM RSS) while supporting both English and Spanish.
+
+## 2026-12-29: Resident C++20 `Result<T>` + in-process `libwhisper`/`libllama`/`libpiper` for Phase 3
+- Picked: Single C++20 process linking `libwhisper.so`, `libllama.so`, and `libpiper.so` directly with KV-cached system prompt and early clause chunking.
+- Alternatives: Spawning CLI subprocesses per turn (`whisper-cli` + `llama-cli` + `piper_exe`).
+- Why: Subprocess spawning adds ~1.5 s of cold model reload per turn, making the `< 1.5 s` end-to-speech-to-first-audio gate impossible; in-process RAII wrappers also map cleanly to Phase 5 JNI.
