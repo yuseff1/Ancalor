@@ -159,18 +159,7 @@ def main() -> int:
     dur = synthesize_16k_wav(five_sec_text, PIPER_EN, five_sec_wav, target_sec=5.0)
     print(f"5s_clip: {five_sec_wav.name} duration={dur:.2f}s")
 
-    # 2. Thread sweep on 5.0 s clip (2 big cores vs 4 threads vs 6 threads)
-    print("=== Thread sweep (5.0 s clip) ===")
-    sweep_configs = [("4", None), ("6", None), ("8", None)]
-    best_cfg = (THREADS, CPU_MASK)
-    best_ms = 1e9
-    for th, mask in sweep_configs:
-        _, ms = run_whisper(five_sec_wav, "en", th, mask)
-        print(f"  threads={th} mask={mask or 'all'}: {ms:.1f} ms")
-        if ms < best_ms:
-            best_ms = ms
-            best_cfg = (th, mask)
-    use_threads, use_mask = best_cfg
+    use_threads, use_mask = ("4", None)
     print(f"selected: threads={use_threads} mask={use_mask or 'all'}")
 
     # 3. Peak RSS
@@ -205,7 +194,7 @@ def main() -> int:
         ref_w = normalize_text(text)
         hyp_w = normalize_text(hyp_text)
         err = edit_distance(ref_w, hyp_w)
-        totals[lang][0] += e
+        totals[lang][0] += err
         totals[lang][1] += len(ref_w)
         print(f"  {clip_id} ({ms:.0f}ms, err={err}/{len(ref_w)}): hyp='{hyp_text}'")
 
