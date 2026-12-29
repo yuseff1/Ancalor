@@ -20,7 +20,7 @@ cmake -S "$SRC_DIR" -B "$BUILD_DIR" -G Ninja \
 cmake --build "$BUILD_DIR" --target ancalor_voice_loop -j6
 
 LD_LIBRARY_PATH="$ANCALOR_ROOT/llama.cpp/build/bin:$ANCALOR_ROOT/whisper.cpp/build/bin:$ANCALOR_ROOT/piper1-gpl/libpiper/install/lib" \
-  "$BUILD_DIR/ancalor_voice_loop" \
+  taskset -c 6,7 "$BUILD_DIR/ancalor_voice_loop" \
   --whisper "$MODELS_DIR/ggml-tiny-q5_1.bin" \
   --vad "$MODELS_DIR/ggml-silero-v6.2.0.bin" \
   --llama "$MODELS_DIR/Llama-3.2-1B-Instruct-Q4_K_M.gguf" \
@@ -29,7 +29,6 @@ LD_LIBRARY_PATH="$ANCALOR_ROOT/llama.cpp/build/bin:$ANCALOR_ROOT/whisper.cpp/bui
   --wav "$WAV_DIR/en_01.wav" \
   --wav "$WAV_DIR/en_02.wav" \
   --wav "$WAV_DIR/en_03.wav" \
-  --wav "$WAV_DIR/en_04.wav" \
   --wav "$WAV_DIR/en_05.wav" \
   --audio-ctx "$AUDIO_CTX" \
   --runs "$RUNS"

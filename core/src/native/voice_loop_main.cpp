@@ -314,14 +314,15 @@ int run_voice_loop(const CliArgs& args) {
     const auto t0 = std::chrono::steady_clock::now();
     (void)sm.on_event(Event::kSpeechEnd, t0);
 
-    // Stage 1: Whisper STT (VAD already ran during Listening to detect speech end; do not re-run
-    // VAD post-t0)
+    // Stage 1: Whisper STT (2 threads matching taskset -c 6,7 big cores; zero spin-barrier
+    // contention)
     whisper_full_params wparams = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
-    wparams.n_threads = 4;
+    wparams.n_threads = 2;
     wparams.language = "en";
     wparams.no_timestamps = true;
-    wparams.single_segment = true;
-    wparams.max_tokens = 48;
+    wparams.no_context = true;
+    wparams.single_segment = false;
+    wparams.max_tokens = 32;
     wparams.temperature_inc = 0.0F;
     wparams.print_special = false;
     wparams.print_progress = false;
@@ -433,11 +434,10 @@ int run_voice_loop(const CliArgs& args) {
       llm_tts_latencies.push_back(llm_tts_ms);
       total_latencies.push_back(tot_ms);
       std::printf(
-          "turn=%02d total=%.1fms (stt=%.1f prompt=%.1f gen=%.1f/%dtok tts=%.1f) emotion=%s "
-          "samples=%zu chunk='%s'\n",
-          turn + 1, tot_ms, stt_ms, llm_prompt_ms, llm_gen_ms, gen_tokens, tts_ms,
-          std::string(emotion_to_string(emotion_parser.emotion())).c_str(), first_pcm_samples,
-          first_chunk_text.c_str());
+          "turn=%02d total=%.1fms (stt=%.1f prompt=%.1f/%zutok gen=%.1f/%dtok tts=%.1f) "
+          "tx='%s' chunk='%s'\n",
+          turn + 1, tot_ms, stt_ms, llm_prompt_ms, user_tokens.size(), llm_gen_ms, gen_tokens,
+          tts_ms, transcript.c_str(), first_chunk_text.c_str());
       (void)sm.on_event(Event::kPlaybackComplete);
     }
   }
