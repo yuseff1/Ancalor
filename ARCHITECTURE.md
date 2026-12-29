@@ -284,3 +284,45 @@ User speech transcript -> should_trigger_vision(transcript)
 |---|---|
 | Desk scene accuracy | >= 8 of 10 scenes correctly described |
 | End-to-end vision latency per scene | < 5,000 ms |
+
+---
+
+## Phase 5: Real Android app (Kotlin + Jetpack Compose + JNI)
+
+Phase 5 wraps the C++20 `ancalor_core` + native engines into a single-screen OLED Android app following `DESIGN.md`, built in two gated steps:
+- Step 1 (UI review): Fake-states Compose screen installed on `24094RAD4G` with real screenshots of every eye state, Settings sheet, subtitles, and error bar. Wait for user "go".
+- Step 2 (Pipeline wiring): Foreground service, Android `AudioRecord` with platform `AcousticEchoCanceler` + `NoiseSuppressor`, `AudioTrack`, JNI bridge to `core/`, barge-in (`<= 300 ms`, 10/10), and 30-minute airplane-mode soak.
+
+### Components
+
+1. `android/app/src/main/java/com/ancalor/app/ui/theme/Theme.kt`: single source of truth for all colors (`AncalorColors`), spacing tokens (`AncalorSpacing`), and Roboto type tokens (`AncalorTypography`). Zero hex values outside this file.
+2. `android/app/src/main/res/drawable/ic_*.xml`: 7 original 24x24 1.5 dp rounded-stroke vector drawables (`ic_mic`, `ic_mic_off`, `ic_settings`, `ic_close`, `ic_body`, `ic_body_off`, `ic_camera`).
+3. `AncalorEyes.kt`: single Jetpack Compose `Canvas` rendering all 6 presence states (`Idle`, `Listening`, `Thinking`, `Speaking`, `Seeing`, `Muted`) at <= 30 fps idle / 60 fps active, with zero per-frame bitmap decoding and static fallback when system animations are off.
+4. `AncalorScreen.kt` + `SettingsSheet.kt`: pure `#000000` single screen with top-right settings icon, center eyes, optional 1-line subtitle (off by default, 3 s fade), 20 dp rounded frame preview when `Seeing`, `#F87171` 1-line error bar, bottom-center mic button, and 5-row bottom sheet. Debug-only (`BuildConfig.DEBUG`) long-press overlay for engineering metrics.
+5. `AncalorForegroundService.kt` + `NativeBridge.kt` (Step 2): keeps audio + inference alive in airplane mode, owns `AudioRecord` (with `AcousticEchoCanceler` and `NoiseSuppressor`) -> JNI -> `SpscRingBuffer` -> `OrchestratorStateMachine` -> `AudioTrack`.
+
+### Threads and ownership (Step 2)
+
+| Thread | Owner | Responsibility |
+|---|---|---|
+| Main / UI thread | Jetpack Compose | Renders `AncalorEyes` Canvas (< 16 ms/frame), never blocks on JNI or audio |
+| Audio capture thread | `AncalorForegroundService` | Reads `AudioRecord` (16 kHz mono, AEC + NS enabled), pushes into C++ `SpscRingBuffer` |
+| Orchestrator thread | C++20 `core/` via JNI | Runs VAD -> Whisper -> Llama streaming -> Piper, triggers barge-in stop <= 300 ms |
+| Audio playback thread | `AncalorForegroundService` | Streams Piper PCM into `AudioTrack`; flushes immediately on `Event::kBargeIn` |
+
+### Failure modes and handling
+
+| Failure mode | Cause | Handling |
+|---|---|---|
+| Mic or Camera permission denied | User denied or revoked OS permission | Show 1-line `#F87171` error above mic button ("Mic blocked. Open settings.") with direct action. |
+| UI jank (> 16 ms/frame) | Heavy allocations or inference on main thread | All inference and audio run off the UI thread; eyes draw simple vector geometry on one `Canvas`. |
+| Speaker echo triggers false barge-in | Mic picks up Piper output | Attach Android `AcousticEchoCanceler` + `NoiseSuppressor` to `AudioRecord` audio session ID. |
+
+### Performance & gate budget (Phase 5)
+
+| Metric | Gate requirement |
+|---|---|
+| UI frame time with eyes animating | < 16 ms (verified on phone) |
+| Voice loop latency inside app | Within 5% of Phase 3 terminal median (`977.5 ms`) and p90 (`1,302.9 ms`) |
+| Barge-in TTS stop | <= 300 ms (10 of 10) |
+| Airplane-mode soak | 30 minutes without crashing |

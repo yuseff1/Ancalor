@@ -158,6 +158,8 @@ for my "go".
 
 ### Phase 5: real Android app
 - A Kotlin app with the C++ core over JNI. A foreground service keeps it alive.
+- All UI follows `DESIGN.md`. Read it before writing any UI code. Its process (fake states, screenshots, my "go")
+  comes before wiring the real pipeline.
 - Use the platform's acoustic echo cancellation and noise suppression.
 - Barge-in: if the user speaks while it is talking, TTS stops within 300 ms and it listens.
 - Gate: Phase 3 numbers still hold inside the app; barge-in works 10 of 10 times; it runs 30 min
@@ -189,7 +191,7 @@ scripts/       build, download, bench scripts
 third_party/   pinned dependencies (untouched)
 patches/       our patches to third-party code
 models/        download script output only; never committed
-DEVICE.md  RAM_BUDGET.md  BENCHMARKS.md  DECISIONS.md  ARCHITECTURE.md  LICENSES.md
+DEVICE.md  RAM_BUDGET.md  BENCHMARKS.md  DECISIONS.md  ARCHITECTURE.md  LICENSES.md  DESIGN.md
 ```
 
 `DECISIONS.md`: every time you choose a model, library or approach, write one entry with what you picked, the
