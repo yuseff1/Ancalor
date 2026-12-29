@@ -92,10 +92,15 @@ Gate: Phase 3 numbers hold inside the app, barge-in <= 300 ms (10/10), 30 min ai
 - Barge-in stop latency: `10/10` passed (`0, 2, 6, 3, 5, 7, 12, 4, 6, 7 ms`, `max = 12 ms`, gate `<= 300 ms`)
 - Compose UI frame time (`dumpsys gfxinfo`, 589 frames during live inference): `p50 = 8 ms`, `p90 = 11 ms`, `p95 = 13 ms`, janky frames `4 / 589 (0.68%)` (gate `< 16 ms`)
 - Release APK (`assembleRelease`): `34 MB` R8-minified, zero errors, zero hex outside `Theme.kt`, zero Material icons
+- 30-minute airplane-mode soak (`soak_phase5.ps1`, `airplane_mode=1` start through end, `1861 s`, same `PID 22630`, zero crashes):
+  - Min 0 (`N=20`): `median = 843.3 ms`, `p90 = 1084.0 ms`, barge-in `10/10` (`max = 38 ms`)
+  - Min 10 (`N=20`): `median = 805.0 ms`, `p90 = 1048.8 ms`, barge-in `10/10` (`max = 11 ms`), PSS `1712 MB`, temp `24.0 C`
+  - Min 20 (`N=20`): `median = 805.5 ms`, `p90 = 1052.5 ms`, barge-in `10/10` (`max = 7 ms`), PSS `1710 MB`, temp `23.5 C`
+  - Min 30 (`N=20`): `median = 835.5 ms`, `p90 = 1067.3 ms`, barge-in `10/10` (`max = 7 ms`), PSS `1283 MB`, temp `23.8 C`
 
 | Date | Device | App build | Loop median / p90 (ms) | Barge-in (/10, max ms) | UI frame p50 / p90 (ms) | 30 min soak | Status |
 |---|---|---|---|---|---|---|---|
-| 2026-12-29 | `24094RAD4G` | `815d8d1+` (debug JNI) | `851.1` / `1099.0` | `10/10` (`12 ms`) | `8` / `11` | pending | **IN PROGRESS** |
+| 2026-12-29 | `24094RAD4G` | `f20b9de` (debug JNI) | `835.5` / `1067.3` (min 30) | `40/40` (`38 ms` max, `7 ms` min 30) | `8` / `11` | **PASS** (`1861 s`, `PID 22630`, `airplane_mode=1`) | **PASS** |
 
 ## Phase 6: Body
 
