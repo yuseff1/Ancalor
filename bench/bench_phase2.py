@@ -97,6 +97,7 @@ def run_whisper(wav_path: Path, lang: str, threads: str, cpu_mask: str | None) -
         "-f", str(wav_path),
         "-l", lang,
         "-t", str(threads),
+        "-bs", "1", "-bo", "1", "-ac", "512",
         "-nt", "-np",
     ]
     t0 = time.monotonic()
@@ -117,6 +118,7 @@ def measure_peak_rss(wav_path: Path, lang: str, threads: str, cpu_mask: str | No
         "-f", str(wav_path),
         "-l", lang,
         "-t", str(threads),
+        "-bs", "1", "-bo", "1", "-ac", "512",
         "-nt", "-np",
     ]
     proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -159,7 +161,7 @@ def main() -> int:
 
     # 2. Thread sweep on 5.0 s clip (2 big cores vs 4 threads vs 6 threads)
     print("=== Thread sweep (5.0 s clip) ===")
-    sweep_configs = [("2", "6,7"), ("4", None), ("6", None)]
+    sweep_configs = [("4", None), ("6", None), ("8", None)]
     best_cfg = (THREADS, CPU_MASK)
     best_ms = 1e9
     for th, mask in sweep_configs:
@@ -203,7 +205,7 @@ def main() -> int:
         ref_w = normalize_text(text)
         hyp_w = normalize_text(hyp_text)
         err = edit_distance(ref_w, hyp_w)
-        totals[lang][0] += er
+        totals[lang][0] += e
         totals[lang][1] += len(ref_w)
         print(f"  {clip_id} ({ms:.0f}ms, err={err}/{len(ref_w)}): hyp='{hyp_text}'")
 
