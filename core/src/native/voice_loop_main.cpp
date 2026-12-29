@@ -252,8 +252,9 @@ int run_voice_loop(const CliArgs& args) {
 
   const std::string sys_prompt =
       "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\n"
-      "You are Ancalor, a concise offline voice companion. "
-      "Start every reply with [neutral] or [happy], then one very short sentence.<|eot_id|>";
+      "You are Ancalor, a helpful voice companion. "
+      "Always start with [happy] then reply in one short sentence, like: "
+      "[happy] Good morning, I am doing great!<|eot_id|>";
   const auto sys_tokens = tokenize_text(vocab, sys_prompt, false, true);
   if (const auto st = decode_tokens(lctx.get(), batch.get(), sys_tokens, 0); !st) {
     std::cerr << "ERROR: " << st.error().message << "\n";
