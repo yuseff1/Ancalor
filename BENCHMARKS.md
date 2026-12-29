@@ -4,8 +4,8 @@ All gates are measured on the real target device (`24094RAD4G`, Redmi Note 14 5G
 
 ## Current status
 
-- Current phase: Phase 0 (Setup) - PASSED
-- Next gate: Write `RAM_BUDGET.md` (must stay under 3.65 GiB), then Phase 1 (Brain: >= 8 tok/s at min 0, 10 min thermal test, TTFT < 1 s).
+- Current phase: Phase 1 (Brain) - PASSED (`gate-phase1`)
+- Next gate: Phase 2 (Ears: Silero VAD + `whisper.cpp`, 5 s utterance transcribed in < 2 s after speech ends, WER on 20 ES + EN sentences logged).
 
 ## Phase 0: Setup
 
@@ -23,8 +23,17 @@ All gates are measured on the real target device (`24094RAD4G`, Redmi Note 14 5G
 
 Gate: >= 8 tok/s at minute 0, tok/s recorded after 10 min continuous load, TTFT < 1 s for a short prompt.
 
-| Date | Device | Model file | Quantization | TTFT (s) | Min 0 (tok/s) | Min 10 (tok/s) | Peak RSS (MB) | Status |
-|---|---|---|---|---|---|---|---|---|
+- Repo commit: `b676ba6`
+- Command: `~/ancalor/bench_phase1.sh` (from `scripts/bench_phase1.sh`, `taskset -c 6,7`, `-t 2`, `-c 2048`, `--seed 42`, `--temp 0`, `N = 20` cold + `600s` soak + `N = 20` hot)
+- Model SHA256: `089d75c52f4b7ffc56ba998ffc50aae89fcafc755f9e7208aacca281dca6c2ae`
+- Battery temperature: `26.5 C` before soak -> `30.4 C` after 10-min soak (+3.9 C; plugged into USB)
+- `llama-bench` cross-check (`-t 2`, `taskset -c 6,7`, `-r 5`):
+  - Min 0: `pp16 = 38.62 ± 0.36 t/s`, `pp32 = 40.09 ± 0.52 t/s`, `tg64 = 9.02 ± 0.02 t/s`
+  - Min 10: `pp16 = 38.67 ± 0.45 t/s`, `pp32 = 40.33 ± 0.37 t/s`, `tg64 = 9.05 ± 0.02 t/s`
+
+| Date | Device | Git commit | Model file | Quantization | TTFT median / p90 (ms) | Min 0 median / p90 (tok/s) | Min 10 median / p90 (tok/s) | Peak RSS (MB) | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-29 | `24094RAD4G` | `b676ba6` | `Qwen3VL-2B-Instruct-Q4_K_M.gguf` | `Q4_K_M` | `833.95` / `862.90` | `9.00` / `9.10` | `9.00` / `9.00` | `2391.9` | **PASS** |
 
 ## Phase 2: Ears
 

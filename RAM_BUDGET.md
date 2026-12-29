@@ -8,13 +8,13 @@ Hard ceiling (`AGENTS.md`): **50% of device RAM = 3.65 GiB (3,737 MB)**.
 | Component | Model / File | Weights (MB) | Runtime + KV / scratch (MB) | Total (MB) | Notes |
 |---|---|---|---|---|---|
 | Voice activity detection | `ggml-silero-v6.2.0.bin` | 1 | 15 | 16 | Always resident in voice loop |
-| Speech-to-text (Ears) | `whisper.cpp` `ggml-base.bin` (or `base-q5_1`, 57 MB) | 141 | 220 | 361 | Worst-case FP16 `base`; drops to ~277 MB with `base-q5_1` |
-| LLM Brain (EN + ES) | `Qwen3VL-2B-Instruct-Q4_K_M.gguf` | 1,056 | 400 | 1,456 | 2,048 context KV cache + ggml scratch |
+| Speech-to-text (Ears) | `whisper.cpp` `ggml-base-q5_1.bin` | 57 | 220 | 277 | Quantized `base-q5_1` to keep headroom under 50% |
+| LLM Brain (EN + ES) | `Qwen3VL-2B-Instruct-Q4_K_M.gguf` | 1,056 | 1,336 | 2,392 | **Measured peak RSS on `24094RAD4G` (`-c 2048`, includes mmap + ARM repack + KV)** |
 | Vision encoder (Eyes) | `mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf` | 424 | 180 | 604 | Loaded on demand in Phase 4, still budgeted here |
-| Text-to-speech (Voice) | Piper ONNX (1 EN + 1 ES medium voice) | 126 | 120 | 246 | `libpiper` + `libonnxruntime.so` + `espeak-ng` |
+| Text-to-speech (Voice) | Piper ONNX (1 active medium voice + ORT) | 63 | 120 | 183 | `libpiper` + `libonnxruntime.so` + `espeak-ng` |
 | App & orchestrator | Ancalor C++ core + Android Kotlin host (Phase 5) | 0 | 150 | 150 | Ring buffers, JNI, foreground service |
-| **Total (with vision)** | | **1,748** | **1,085** | **2,833** | **37.9% of 7,475 MB (904 MB under ceiling)** |
-| **Total (voice loop only)** | | **1,324** | **905** | **2,229** | **29.8% of 7,475 MB (1,508 MB under ceiling)** |
+| **Total (with vision)** | | **1,601** | **2,021** | **3,622** | **48.5% of 7,475 MB (115 MB under ceiling)** |
+| **Total (voice loop only)** | | **1,177** | **1,841** | **3,018** | **40.4% of 7,475 MB (719 MB under ceiling)** |
 
 ## Enforcement
 
