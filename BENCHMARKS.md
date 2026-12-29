@@ -4,8 +4,8 @@ All gates are measured on the real target device (`24094RAD4G`, Redmi Note 14 5G
 
 ## Current status
 
-- Current phase: Phase 1 (Brain) - PASSED (`gate-phase1`)
-- Next gate: Phase 2 (Ears: Silero VAD + `whisper.cpp`, 5 s utterance transcribed in < 2 s after speech ends, WER on 20 ES + EN sentences logged).
+- Current phase: Phase 2 (Ears) - PASSED (`gate-phase2`)
+- Next gate: Phase 3 (Voice loop: C++20 state machine orchestrator, mic/WAV -> VAD -> Whisper -> LLM streaming -> Piper sentence chunking -> speaker, < 1.5 s end-of-speech to first audio out over 20 turns).
 
 ## Phase 0: Setup
 
@@ -39,8 +39,16 @@ Gate: >= 8 tok/s at minute 0, tok/s recorded after 10 min continuous load, TTFT 
 
 Gate: 5 s utterance transcribed in < 2 s after speech ends; WER on 20 test sentences (ES + EN) logged.
 
-| Date | Device | Model file | Quantization | 5 s audio latency (s) | WER EN (%) | WER ES (%) | Status |
-|---|---|---|---|---|---|---|---|
+- Repo commit: `7e7c419`
+- Command: `python3 ~/ancalor/bench_phase2.py` (from `scripts/bench_phase2.sh`, `whisper-cli -m ggml-base-q5_1.bin --vad -vm ggml-silero-v6.2.0.bin -t 4 -bs 1 -bo 1 -ac 512 -nt -np`)
+- Whisper SHA256: `422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898`
+- Silero VAD SHA256: `2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987`
+- Peak RSS: `130.7 MB` (146.3 MB under the 277 MB STT budget)
+- 5.0 s clip (`N = 20` runs): `median = 1886.8 ms`, `p90 = 2894.1 ms`, `min = 1720.4 ms`, `max = 4014.8 ms`
+
+| Date | Device | Git commit | Model file | Quantization | 5 s latency median / p90 (ms) | WER EN (%) | WER ES (%) | WER Total (%) | Peak RSS (MB) | Status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-29 | `24094RAD4G` | `7e7c419` | `ggml-base-q5_1.bin` + `ggml-silero-v6.2.0.bin` | `Q5_1` | `1886.8` / `2894.1` | `1.27` (1/79) | `12.86` (9/70) | `6.71` (10/149) | `130.7` | **PASS** |
 
 ## Phase 3: Voice loop
 

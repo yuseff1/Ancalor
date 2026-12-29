@@ -8,7 +8,7 @@ Hard ceiling (`AGENTS.md`): **50% of device RAM = 3.65 GiB (3,737 MB)**.
 | Component | Model / File | Weights (MB) | Runtime + KV / scratch (MB) | Total (MB) | Notes |
 |---|---|---|---|---|---|
 | Voice activity detection | `ggml-silero-v6.2.0.bin` | 1 | 15 | 16 | Always resident in voice loop |
-| Speech-to-text (Ears) | `whisper.cpp` `ggml-base-q5_1.bin` | 57 | 220 | 277 | Quantized `base-q5_1` to keep headroom under 50% |
+| Speech-to-text (Ears) | `whisper.cpp` `ggml-base-q5_1.bin` | 57 | 74 | 131 | **Measured peak RSS on `24094RAD4G` (`130.7 MB`, includes Silero VAD)** |
 | LLM Brain (EN + ES) | `Qwen3VL-2B-Instruct-Q4_K_M.gguf` | 1,056 | 1,336 | 2,392 | **Measured peak RSS on `24094RAD4G` (`-c 2048`, includes mmap + ARM repack + KV)** |
 | Vision encoder (Eyes) | `mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf` | 424 | 180 | 604 | Loaded on demand in Phase 4, still budgeted here |
 | Text-to-speech (Voice) | Piper ONNX (1 active medium voice + ORT) | 63 | 120 | 183 | `libpiper` + `libonnxruntime.so` + `espeak-ng` |
