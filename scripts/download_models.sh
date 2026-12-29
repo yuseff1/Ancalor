@@ -2,10 +2,11 @@
 set -euo pipefail
 
 # Downloads and SHA256-verifies model weights into models/ (gitignored).
-# Phase 0 uses no model weights; Phase 1+ entries will be added here with pinned URLs and SHA256 sums.
+# Usage: ./scripts/download_models.sh [phase1|all]
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MODELS_DIR="${MODELS_DIR:-$ROOT_DIR/models}"
+TARGET="${1:-phase1}"
 
 mkdir -p "$MODELS_DIR"
 
@@ -19,6 +20,36 @@ verify_sha256() {
     rm -f "$file"
     exit 1
   fi
+  echo "SHA256 OK: $(basename "$file") ($actual)"
 }
 
-echo "Phase 0: no model weights required yet. Ready for Phase 1+ entries in $MODELS_DIR."
+download_verified() {
+  local url="$1"
+  local out="$2"
+  local sha256="$3"
+  if [ -f "$out" ]; then
+    verify_sha256 "$out" "$sha256"
+    return 0
+  fi
+  echo "Downloading $(basename "$out")..."
+  curl -fSL --retry 3 -o "${out}.part" "$url"
+  mv "${out}.part" "$out"
+  verify_sha256 "$out" "$sha256"
+}
+
+download_phase1() {
+  download_verified \
+    "https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF/resolve/main/Qwen3VL-2B-Instruct-Q4_K_M.gguf" \
+    "$MODELS_DIR/Qwen3VL-2B-Instruct-Q4_K_M.gguf" \
+    "089d75c52f4b7ffc56ba998ffc50aae89fcafc755f9e7208aacca281dca6c2ae"
+}
+
+case "$TARGET" in
+  phase1|all)
+    download_phase1
+    ;;
+  *)
+    echo "Usage: $0 [phase1|all]" >&2
+    exit 1
+    ;;
+esac

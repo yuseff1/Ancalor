@@ -11,3 +11,4 @@ Every third-party dependency used by Ancalor, its license, and what that means f
 | `tsukumijima/open_jtalk` (built by `libpiper`) | `4a1ef708` | Modified BSD (3-clause) | Permissive. Requires copyright notice and disclaimer. |
 | `microsoft/onnxruntime` (`onnxruntime-android`) | `1.22.0` | MIT | Permissive. Allowed in open-source or closed-source builds with copyright notice. |
 | `Catch2` (desktop unit tests only) | Ubuntu `catch2` package (dev/test only) | BSL-1.0 (Boost Software License) | Permissive. Test-only dependency; not linked into Android runtime binaries. |
+| `Qwen/Qwen3-VL-2B-Instruct-GGUF` | `Q4_K_M` (`089d75c5...`) | Apache-2.0 | Permissive. Allowed in open-source or closed-source builds with license and notice. |

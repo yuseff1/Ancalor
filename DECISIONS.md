@@ -21,3 +21,8 @@ Every model, library, or architectural choice is logged here in 3 lines: picked,
 - Picked: Catch2 v3 unit tests built with Clang 18, Ninja, `-Wall -Wextra -Wpedantic -Werror`, and `-fsanitize=address,undefined` on Linux x86_64 (WSL2 Ubuntu 24.04).
 - Alternatives: GoogleTest or Windows MSVC builds.
 - Why: `AGENTS.md` requires a Linux x86 desktop build with ASan + UBSan before any gate passes; Catch2 v3 has minimal boilerplate and BSL-1.0 licensing, and WSL2 runs real Linux sanitizers including LeakSanitizer.
+
+## 2026-12-29: `Qwen3-VL-2B-Instruct` (`Q4_K_M`) as unified brain + eyes model
+- Picked: Official `Qwen/Qwen3-VL-2B-Instruct-GGUF` (`Qwen3VL-2B-Instruct-Q4_K_M.gguf`, 1,056 MB, Apache-2.0) for Phase 1 text and Phase 4 vision (with `mmproj-Q8_0`, 424 MB).
+- Alternatives: `Qwen2.5-1.5B-Instruct` (text-only, requires a second VLM in Phase 4) or `Qwen2.5-VL-3B-Instruct` (~1.9 GB, slower on Dimensity 7025-Ultra).
+- Why: A single 2B multilingual (EN/ES) multimodal model keeps total simultaneous RAM at 2,833 MB (37.9% of 7.3 GiB) while delivering higher CPU tokens/s than a 3B model.

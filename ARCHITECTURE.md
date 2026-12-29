@@ -73,3 +73,53 @@ Phase 0 measures binary execution only (no inference latency yet). Target budget
 | Total voice loop (end of speech to first audio) | < 1500 | Phase 3 |
 | Barge-in TTS stop | <= 300 | Phase 5 |
 | ESP32 "listening" state update | <= 200 | Phase 6 |
+
+---
+
+## Phase 1: Brain (local LLM on CPU)
+
+Phase 1 verifies that a single 1B to 3B 4-bit GGUF instruct model runs fast enough on the phone's CPU both cold (minute 0) and hot (after 10 minutes of continuous load), with TTFT under 1 s.
+
+### Components
+
+1. `llama-bench` and `llama-cli` (`ggml-org/llama.cpp@333ab2e`): run the quantized GGUF model on the phone's ARMv8.2-A CPU (`fp16`, `dotprod`, OpenMP off).
+2. `Qwen3VL-2B-Instruct-Q4_K_M.gguf` (1,056.1 MB, SHA256 verified by `scripts/download_models.sh`): single multimodal 2B model used for text in Phase 1 and paired with `mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf` in Phase 4.
+3. `scripts/bench_phase1.sh`: deterministic benchmark runner (fixed prompt, fixed seed `42`, `N = 20` short-prompt TTFT + generation runs for median and p90, followed by a 10-minute continuous generation thermal soak and post-soak measurement).
+
+### Data flow (Phase 1)
+
+```text
+scripts/download_models.sh -> verifies SHA256 -> models/Qwen3VL-2B-Instruct-Q4_K_M.gguf
+scripts/bench_phase1.sh    -> 20x deterministic llama-cli runs (TTFT, tok/s, peak RSS)
+                           -> 10-minute continuous llama-cli load loop (thermal soak)
+                           -> post-soak llama-cli / llama-bench measurement -> BENCHMARKS.md
+```
+
+### Threads and ownership
+
+- Thread count is pinned via `-t 4` (tested against `-t 2`, `-t 4`, `-t 6` in `llama-bench` to find the fastest setting on the 2x A78 + 6x A55 topology without starving the big cores).
+- Single process per benchmark invocation; no background threads in `core/`.
+
+### Interfaces
+
+Phase 1 CLI invocation contract:
+- `llama-cli -m <model.gguf> -t <threads> -c 2048 --seed 42 --temp 0 --no-display-prompt -n 64 -p "<fixed_prompt>"`
+- `llama-bench -m <model.gguf> -t <threads> -p 32 -n 64 -r 5`
+
+### Failure modes and handling
+
+| Failure mode | Cause | Handling |
+|---|---|---|
+| SHA256 mismatch on download | Interrupted download or upstream file change | `scripts/download_models.sh` deletes the corrupted file and exits non-zero. |
+| Generation < 8 tok/s or TTFT >= 1 s | Thread count mismatch on big.LITTLE cores or model too large | Sweep `-t 2/4/6` via `llama-bench`; if still below gate, stop and report before switching model (Rule 8). |
+| Severe thermal throttling at min 10 | Sustained 6-core load heats SoC | Log exact min-0 and min-10 tok/s + battery/thermal zone temperature in `BENCHMARKS.md`; tune thread count to big cores if needed. |
+| Peak RSS > 1,456 MB budget | Large context or extra buffers | Cap `-c 2048` and verify RSS via `/usr/bin/time -v` or `/proc/<pid>/status`. |
+
+### Latency budget (Phase 1 gate)
+
+| Metric | Gate requirement |
+|---|---|
+| Short-prompt TTFT (median) | < 1,000 ms |
+| Generation throughput (minute 0) | >= 8.0 tok/s |
+| Generation throughput (minute 10) | Recorded (thermal throttling baseline) |
+| Peak RSS | <= 1,456 MB (inside 3,737 MB total RAM budget) |
