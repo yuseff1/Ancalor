@@ -5,8 +5,9 @@
 [device]
 model_id = "24094RAD4G"
 ram_budget_mb = 3740 # Hard ceiling: 50% of 7.3 GiB reported RAM
-cpu_threads_generation = 4
-cpu_threads_batch = 4
+cpu_threads_generation = 2
+cpu_threads_batch = 2
+cpu_affinity_big_cores = "6,7" # 2x Cortex-A78; avoids Cortex-A55 straggler slowdown
 
 [paths]
 # Root workspace on the Android device (Termux)

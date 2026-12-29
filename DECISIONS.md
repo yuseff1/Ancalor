@@ -26,3 +26,8 @@ Every model, library, or architectural choice is logged here in 3 lines: picked,
 - Picked: Official `Qwen/Qwen3-VL-2B-Instruct-GGUF` (`Qwen3VL-2B-Instruct-Q4_K_M.gguf`, 1,056 MB, Apache-2.0) for Phase 1 text and Phase 4 vision (with `mmproj-Q8_0`, 424 MB).
 - Alternatives: `Qwen2.5-1.5B-Instruct` (text-only, requires a second VLM in Phase 4) or `Qwen2.5-VL-3B-Instruct` (~1.9 GB, slower on Dimensity 7025-Ultra).
 - Why: A single 2B multilingual (EN/ES) multimodal model keeps total simultaneous RAM at 2,833 MB (37.9% of 7.3 GiB) while delivering higher CPU tokens/s than a 3B model.
+
+## 2026-12-29: Pin `llama.cpp` to 2 big Cortex-A78 cores (`-t 2`, `taskset -c 6,7`)
+- Picked: 2 threads pinned to Cortex-A78 cores 6 and 7 (`9.04 ± 0.05 tok/s` tg64, `40.10 tok/s` pp32).
+- Alternatives: 4 threads (`7.36 tok/s`) or 6 threads (`7.50 tok/s`) spanning Cortex-A55 little cores.
+- Why: On Dimensity 7025-Ultra (2x A78 + 6x A55), adding little cores causes ggml barrier straggling that drops generation speed by 18% while generating more heat.
