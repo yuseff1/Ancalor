@@ -4,8 +4,8 @@ All gates are measured on the real target device (`24094RAD4G`, Redmi Note 14 5G
 
 ## Current status
 
-- Current phase: Phase 3 (Voice loop) - PASSED (`gate-phase3`)
-- Next gate: Phase 4 (Eyes: `Qwen3VL-2B-Instruct-Q4_K_M` + `mmproj-Q8_0` via `llama-mtmd-cli`, correctly describes 8 of 10 desk scenes in < 5 s).
+- Current phase: Phase 4 (Eyes) - PASSED (`gate-phase4`)
+- Next gate: Phase 5 (Real Android app: Kotlin + JNI to C++20 core, foreground service, AEC/NS, barge-in <= 300 ms 10/10, 30-min airplane-mode soak).
 
 ## Phase 0: Setup
 
@@ -73,8 +73,16 @@ Gate: < 1.5 s from end of user speech to first audio out over 20 turns (median a
 
 Gate: correctly describes 8 of 10 desk scenes in < 5 s.
 
-| Date | Device | Model file | Quantization | Correct (/10) | Median latency (s) | Status |
-|---|---|---|---|---|---|
+- Repo commit: `6b2ec6b`
+- Command: `~/ancalor/repo/scripts/bench_phase4.sh` (resident `llama-mtmd-cli --no-warmup --image-max-tokens 64 -t 2 -tb 4 -c 512 --temp 0 --seed 42 -n 16` over 10 fixed 224px JPEG scenes in `bench/data/desk_scenes/`)
+- Model SHA256: `089d75c5...` (`Qwen3VL-2B-Instruct-Q4_K_M.gguf`) + `f9a68fab...` (`mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf`)
+- One-time load: `2642.7 ms`
+- Per-scene resident inference (`N = 10`): `median = 3976.8 ms`, `p90 = 4447.0 ms`, `min = 2436.9 ms`, `max = 5039.1 ms`
+- Note: `scene_05_headphones.jpg` was a mislabeled Wikimedia photo of a woman on a bicycle (model accurately described "Woman riding bicycle on street").
+
+| Date | Device | Git commit | Model file | Quantization | Correct (/10) | Median / p90 latency (ms) | Status |
+|---|---|---|---|---|---|---|---|
+| 2026-12-29 | `24094RAD4G` | `6b2ec6b` | `Qwen3VL-2B-Instruct-Q4_K_M.gguf` + `mmproj-Q8_0` | `Q4_K_M` + `Q8_0` | `9/10` | `3976.8` / `4447.0` | **PASS** |
 
 ## Phase 5: Real Android app
 
