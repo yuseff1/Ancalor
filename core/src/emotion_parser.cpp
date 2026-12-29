@@ -7,8 +7,6 @@
 namespace ancalor {
 namespace {
 
-constexpr std::string_view kTagPrefix = "[emotion:";
-
 std::string_view ltrim_space(std::string_view sv) noexcept {
   while (!sv.empty() && std::isspace(static_cast<unsigned char>(sv.front())) != 0) {
     sv.remove_prefix(1);
@@ -75,25 +73,15 @@ std::string EmotionParser::feed(std::string_view delta) {
     return {};
   }
 
-  // If the first non-space character cannot start "[emotion:", resolve immediately as neutral.
-  if (trimmed.size() < kTagPrefix.size()) {
-    if (kTagPrefix.substr(0, trimmed.size()) != trimmed) {
-      resolved_ = true;
-      std::string out = std::move(buffer_);
-      buffer_.clear();
-      return out;
-    }
-    return {};
-  }
-
-  if (trimmed.substr(0, kTagPrefix.size()) != kTagPrefix) {
+  // Must start with '[' for either "[emotion:<name>]" or compact "[<name>]".
+  if (trimmed.front() != '[') {
     resolved_ = true;
     std::string out = std::move(buffer_);
     buffer_.clear();
     return out;
   }
 
-  const std::size_t close_pos = trimmed.find(']', kTagPrefix.size());
+  const std::size_t close_pos = trimmed.find(']', 1);
   if (close_pos == std::string_view::npos) {
     if (trimmed.size() > kMaxTagLength) {
       resolved_ = true;
@@ -104,8 +92,13 @@ std::string EmotionParser::feed(std::string_view delta) {
     return {};
   }
 
-  const std::string_view name = trimmed.substr(kTagPrefix.size(), close_pos - kTagPrefix.size());
-  if (const auto parsed = parse_emotion_name(name); parsed.has_value()) {
+  std::string_view inner = trimmed.substr(1, close_pos - 1);
+  constexpr std::string_view kPrefix = "emotion:";
+  if (inner.size() >= kPrefix.size() && inner.substr(0, kPrefix.size()) == kPrefix) {
+    inner.remove_prefix(kPrefix.size());
+  }
+
+  if (const auto parsed = parse_emotion_name(inner); parsed.has_value()) {
     emotion_ = *parsed;
   } else {
     emotion_ = Emotion::kNeutral;

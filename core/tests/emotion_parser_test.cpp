@@ -18,6 +18,15 @@ TEST_CASE("EmotionParser strips streamed leading emotion tag", "[emotion]") {
 
   REQUIRE(spoken == "Hello friend!");
   REQUIRE(ancalor::emotion_to_string(parser.emotion()) == "happy");
+
+  parser.reset();
+  std::string compact = parser.feed("[hap");
+  REQUIRE_FALSE(parser.resolved());
+  compact += parser.feed("py] Hi there!");
+  compact += parser.finish();
+  REQUIRE(parser.resolved());
+  REQUIRE(parser.emotion() == ancalor::Emotion::kHappy);
+  REQUIRE(compact == "Hi there!");
 }
 
 TEST_CASE("EmotionParser defaults to neutral when tag is absent or unknown", "[emotion]") {

@@ -15,3 +15,5 @@ Every third-party dependency used by Ancalor, its license, and what that means f
 | `ggerganov/whisper.cpp` (`ggml-base-q5_1.bin`) | `422f1ae4...` | MIT | Permissive. Allowed in open-source or closed-source builds with copyright notice. |
 | `Silero VAD` (`ggml-silero-v6.2.0.bin`) | `v6.2.0` (`2aa269b7...`) | MIT | Permissive. Allowed in open-source or closed-source builds with copyright notice. |
 | `rhasspy/piper-voices` (`en_US-lessac-medium`, `es_ES-davefx-medium`) | medium ONNX | MIT | Permissive voice model weights (note: `libpiper` runtime itself remains GPL-3.0). |
+| `Llama-3.2-1B-Instruct` (`bartowski/Llama-3.2-1B-Instruct-GGUF`) | `Q4_K_M` (`6f85a640...`) | Llama 3.2 Community License | Free for personal/commercial use under 700M MAU; requires "Built with Llama" attribution. |
+| `ggerganov/whisper.cpp` (`ggml-tiny-q5_1.bin`) | `81871056...` | MIT | Permissive. Allowed in open-source or closed-source builds with copyright notice. |

@@ -71,6 +71,25 @@ download_phase2() {
     "https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_ES/davefx/medium/es_ES-davefx-medium.onnx.json"
 }
 
+download_phase3() {
+  download_verified \
+    "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin" \
+    "$MODELS_DIR/ggml-tiny-q5_1.bin" \
+    "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7"
+
+  download_verified \
+    "https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf" \
+    "$MODELS_DIR/Llama-3.2-1B-Instruct-Q4_K_M.gguf" \
+    "6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83"
+
+  download_verified \
+    "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/low/en_US-lessac-low.onnx" \
+    "$MODELS_DIR/en_US-lessac-low.onnx" \
+    "f7d01dde371555732c4c314111ac79672b1a5ce2fc19266ab42178fd8df7f375"
+  curl -fSL --retry 3 -o "$MODELS_DIR/en_US-lessac-low.onnx.json" \
+    "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/low/en_US-lessac-low.onnx.json"
+}
+
 case "$TARGET" in
   phase1)
     download_phase1
@@ -78,12 +97,16 @@ case "$TARGET" in
   phase2)
     download_phase2
     ;;
+  phase3)
+    download_phase3
+    ;;
   all)
     download_phase1
     download_phase2
+    download_phase3
     ;;
   *)
-    echo "Usage: $0 [phase1|phase2|all]" >&2
+    echo "Usage: $0 [phase1|phase2|phase3|all]" >&2
     exit 1
     ;;
 esac

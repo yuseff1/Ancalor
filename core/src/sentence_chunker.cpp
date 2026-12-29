@@ -14,8 +14,10 @@ bool is_soft_boundary(char c) noexcept { return c == ',' || c == ';' || c == ':'
 
 }  // namespace
 
-SentenceChunker::SentenceChunker(std::size_t min_first_chunk_words) noexcept
-    : min_first_chunk_words_(min_first_chunk_words) {}
+SentenceChunker::SentenceChunker(std::size_t min_first_chunk_words,
+                                 std::size_t max_first_chunk_words) noexcept
+    : min_first_chunk_words_(min_first_chunk_words),
+      max_first_chunk_words_(max_first_chunk_words) {}
 
 void SentenceChunker::reset() noexcept {
   emitted_first_ = false;
@@ -54,7 +56,10 @@ std::vector<std::string> SentenceChunker::feed(std::string_view delta) {
     const bool strong = is_strong_boundary(ch);
     const bool soft =
         !emitted_first_ && is_soft_boundary(ch) && count_words(buffer_) >= min_first_chunk_words_;
-    if (strong || soft) {
+    const bool word_cap = !emitted_first_ && max_first_chunk_words_ > 0 &&
+                          std::isspace(static_cast<unsigned char>(ch)) != 0 &&
+                          count_words(buffer_) >= max_first_chunk_words_;
+    if (strong || soft || word_cap) {
       std::string cleaned = trim(buffer_);
       buffer_.clear();
       if (!cleaned.empty()) {

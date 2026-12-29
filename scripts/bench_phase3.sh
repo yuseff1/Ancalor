@@ -8,7 +8,7 @@ BUILD_DIR="${BUILD_DIR:-$ANCALOR_ROOT/build-core}"
 MODELS_DIR="${MODELS_DIR:-$ANCALOR_ROOT/models}"
 WAV_DIR="${WAV_DIR:-$ANCALOR_ROOT/phase2_wavs}"
 RUNS="${RUNS:-20}"
-AUDIO_CTX="${AUDIO_CTX:-256}"
+AUDIO_CTX="${AUDIO_CTX:-192}"
 
 cmake -S "$SRC_DIR" -B "$BUILD_DIR" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
@@ -21,10 +21,10 @@ cmake --build "$BUILD_DIR" --target ancalor_voice_loop -j6
 
 LD_LIBRARY_PATH="$ANCALOR_ROOT/llama.cpp/build/bin:$ANCALOR_ROOT/whisper.cpp/build/bin:$ANCALOR_ROOT/piper1-gpl/libpiper/install/lib" \
   "$BUILD_DIR/ancalor_voice_loop" \
-  --whisper "$MODELS_DIR/ggml-base-q5_1.bin" \
+  --whisper "$MODELS_DIR/ggml-tiny-q5_1.bin" \
   --vad "$MODELS_DIR/ggml-silero-v6.2.0.bin" \
-  --llama "$MODELS_DIR/Qwen3VL-2B-Instruct-Q4_K_M.gguf" \
-  --piper "$MODELS_DIR/en_US-lessac-medium.onnx" \
+  --llama "$MODELS_DIR/Llama-3.2-1B-Instruct-Q4_K_M.gguf" \
+  --piper "$MODELS_DIR/en_US-lessac-low.onnx" \
   --espeak "$ANCALOR_ROOT/piper1-gpl/libpiper/install/share/espeak-ng-data" \
   --wav "$WAV_DIR/en_01.wav" \
   --wav "$WAV_DIR/en_02.wav" \

@@ -13,7 +13,8 @@ namespace ancalor {
 // all chunks flush on '.', '!', '?', or '\n'.
 class SentenceChunker {
  public:
-  explicit SentenceChunker(std::size_t min_first_chunk_words = 3) noexcept;
+  explicit SentenceChunker(std::size_t min_first_chunk_words = 3,
+                           std::size_t max_first_chunk_words = 0) noexcept;
 
   void reset() noexcept;
 
@@ -28,6 +29,7 @@ class SentenceChunker {
   [[nodiscard]] static std::string trim(std::string_view text);
 
   std::size_t min_first_chunk_words_;
+  std::size_t max_first_chunk_words_;
   bool emitted_first_{false};
   std::string buffer_;
 };

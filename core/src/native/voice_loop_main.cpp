@@ -1,6 +1,3 @@
-#include <sched.h>
-#include <unistd.h>
-
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -79,15 +76,6 @@ using LlamaContextPtr = std::unique_ptr<llama_context, LlamaContextDeleter>;
 using LlamaSamplerPtr = std::unique_ptr<llama_sampler, LlamaSamplerDeleter>;
 using LlamaBatchPtr = std::unique_ptr<llama_batch_ext, LlamaBatchDeleter>;
 using PiperPtr = std::unique_ptr<piper_synthesizer, PiperDeleter>;
-
-void set_cpu_affinity(const std::vector<int>& cpus) noexcept {
-  cpu_set_t set;
-  CPU_ZERO(&set);
-  for (int cpu : cpus) {
-    CPU_SET(cpu, &set);
-  }
-  (void)sched_setaffinity(0, sizeof(set), &set);
-}
 
 // Loads a 16-bit mono PCM WAV file into int16 samples (skips header to "data" chunk).
 Result<std::vector<std::int16_t>> load_pcm16_wav(const std::string& path) {
@@ -173,7 +161,12 @@ Status decode_tokens(llama_context* ctx, llama_batch_ext* batch,
   return Unit{};
 }
 
-Result<std::size_t> synthesize_first_chunk(piper_synthesizer* piper, const std::string& text) {
+struct FirstAudioResult {
+  std::size_t first_samples{0};
+  std::chrono::steady_clock::time_point first_audio_time;
+};
+
+Result<FirstAudioResult> synthesize_first_chunk(piper_synthesizer* piper, const std::string& text) {
   const piper_synthesize_options opts = piper_default_synthesize_options(piper);
   if (piper_synthesize_start(piper, text.c_str(), &opts) != PIPER_OK) {
     return Error{ErrorCode::kEngineError, "piper_synthesize_start failed"};
@@ -183,6 +176,7 @@ Result<std::size_t> synthesize_first_chunk(piper_synthesizer* piper, const std::
   if (st < 0) {
     return Error{ErrorCode::kEngineError, "piper_synthesize_next failed"};
   }
+  const auto first_time = std::chrono::steady_clock::now();
   const std::size_t first_samples = chunk.num_samples;
   int cur = st;
   while (cur != PIPER_DONE) {
@@ -191,7 +185,7 @@ Result<std::size_t> synthesize_first_chunk(piper_synthesizer* piper, const std::
       break;
     }
   }
-  return first_samples;
+  return FirstAudioResult{.first_samples = first_samples, .first_audio_time = first_time};
 }
 
 double percentile(std::vector<double> vals, double p) {
@@ -257,12 +251,10 @@ int run_voice_loop(const CliArgs& args) {
   }
 
   const std::string sys_prompt =
-      "<|im_start|>system\n"
+      "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\n"
       "You are Ancalor, a concise offline voice companion. "
-      "Start every reply with [emotion:neutral] or [emotion:happy], then one short "
-      "sentence.<|im_end|>\n";
-  const auto sys_tokens = tokenize_text(vocab, sys_prompt, true, true);
-  set_cpu_affinity({6, 7});
+      "Start every reply with [neutral] or [happy], then one very short sentence.<|eot_id|>";
+  const auto sys_tokens = tokenize_text(vocab, sys_prompt, false, true);
   if (const auto st = decode_tokens(lctx.get(), batch.get(), sys_tokens, 0); !st) {
     std::cerr << "ERROR: " << st.error().message << "\n";
     return 1;
@@ -290,7 +282,7 @@ int run_voice_loop(const CliArgs& args) {
   SpscRingBuffer<std::int16_t> audio_rb(65536);
   OrchestratorStateMachine sm;
   EmotionParser emotion_parser;
-  SentenceChunker chunker(3);
+  SentenceChunker chunker(2, 3);
 
   std::vector<double> stt_latencies;
   std::vector<double> llm_tts_latencies;
@@ -322,20 +314,21 @@ int run_voice_loop(const CliArgs& args) {
     const auto t0 = std::chrono::steady_clock::now();
     (void)sm.on_event(Event::kSpeechEnd, t0);
 
-    // Stage 1: Whisper STT (all cores, 4 threads, greedy, bounded audio_ctx)
-    set_cpu_affinity({0, 1, 2, 3, 4, 5, 6, 7});
+    // Stage 1: Whisper STT (VAD already ran during Listening to detect speech end; do not re-run
+    // VAD post-t0)
     whisper_full_params wparams = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
     wparams.n_threads = 4;
     wparams.language = "en";
     wparams.no_timestamps = true;
     wparams.single_segment = true;
+    wparams.max_tokens = 48;
+    wparams.temperature_inc = 0.0F;
     wparams.print_special = false;
     wparams.print_progress = false;
     wparams.print_realtime = false;
     wparams.print_timestamps = false;
     wparams.audio_ctx = args.audio_ctx;
-    wparams.vad = true;
-    wparams.vad_model_path = args.vad_model.c_str();
+    wparams.vad = false;
 
     if (whisper_full(whisper.get(), wparams, pcmf32.data(), static_cast<int>(pcmf32.size())) != 0) {
       std::cerr << "ERROR: whisper_full failed\n";
@@ -355,19 +348,19 @@ int run_voice_loop(const CliArgs& args) {
     }
     (void)sm.on_event(Event::kTranscriptReady, t_stt);
 
-    // Stage 2 + 3: LLM streaming (cores 6-7, cached system KV) -> EmotionParser -> SentenceChunker
-    // -> Piper
-    set_cpu_affinity({6, 7});
+    // Stage 2 + 3: LLM streaming (cached system KV) -> EmotionParser -> SentenceChunker -> Piper
     (void)llama_memory_seq_rm(llama_get_memory(lctx.get()), 0, n_sys_tokens, -1);
     llama_sampler_reset(sampler.get());
 
-    const std::string user_turn =
-        "<|im_start|>user\n" + transcript + "<|im_end|>\n<|im_start|>assistant\n";
+    const std::string user_turn = "<|start_header_id|>user<|end_header_id|>\n\n" + transcript +
+                                  "<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n";
     const auto user_tokens = tokenize_text(vocab, user_turn, false, true);
+    const auto t_p0 = std::chrono::steady_clock::now();
     if (const auto st = decode_tokens(lctx.get(), batch.get(), user_tokens, n_sys_tokens); !st) {
       std::cerr << "ERROR: " << st.error().message << "\n";
       return 1;
     }
+    const auto t_p1 = std::chrono::steady_clock::now();
 
     int32_t cur_pos = n_sys_tokens + static_cast<int32_t>(user_tokens.size());
     emotion_parser.reset();
@@ -375,9 +368,14 @@ int run_voice_loop(const CliArgs& args) {
     bool first_audio_emitted = false;
     std::string first_chunk_text;
     std::size_t first_pcm_samples = 0;
+    double llm_prompt_ms = std::chrono::duration<double, std::milli>(t_p1 - t_p0).count();
+    double llm_gen_ms = 0.0;
+    double tts_ms = 0.0;
+    int gen_tokens = 0;
 
     for (int step = 0; step < 32 && !first_audio_emitted; ++step) {
       const llama_token tok = llama_sampler_sample(sampler.get(), lctx.get(), -1);
+      ++gen_tokens;
       if (llama_vocab_is_eog(vocab, tok)) {
         break;
       }
@@ -385,15 +383,18 @@ int run_voice_loop(const CliArgs& args) {
       const std::string spoken_delta = emotion_parser.feed(piece);
       const auto chunks = chunker.feed(spoken_delta);
       if (!chunks.empty()) {
+        const auto t_g1 = std::chrono::steady_clock::now();
+        llm_gen_ms = std::chrono::duration<double, std::milli>(t_g1 - t_p1).count();
         first_chunk_text = chunks.front();
         const auto pcm_res = synthesize_first_chunk(piper.get(), first_chunk_text);
         if (!pcm_res) {
           std::cerr << "ERROR: " << pcm_res.error().message << "\n";
           return 1;
         }
-        first_pcm_samples = pcm_res.value();
-        const auto t_audio = std::chrono::steady_clock::now();
-        (void)sm.on_event(Event::kFirstAudioReady, t_audio);
+        tts_ms = std::chrono::duration<double, std::milli>(pcm_res.value().first_audio_time - t_g1)
+                     .count();
+        first_pcm_samples = pcm_res.value().first_samples;
+        (void)sm.on_event(Event::kFirstAudioReady, pcm_res.value().first_audio_time);
         first_audio_emitted = true;
         break;
       }
@@ -404,6 +405,8 @@ int run_voice_loop(const CliArgs& args) {
     }
 
     if (!first_audio_emitted) {
+      const auto t_g1 = std::chrono::steady_clock::now();
+      llm_gen_ms = std::chrono::duration<double, std::milli>(t_g1 - t_p1).count();
       const auto rem_text = emotion_parser.finish();
       auto chunks = chunker.feed(rem_text);
       auto tail = chunker.finish();
@@ -412,8 +415,11 @@ int run_voice_loop(const CliArgs& args) {
         first_chunk_text = chunks.front();
         const auto pcm_res = synthesize_first_chunk(piper.get(), first_chunk_text);
         if (pcm_res) {
-          first_pcm_samples = pcm_res.value();
-          (void)sm.on_event(Event::kFirstAudioReady, std::chrono::steady_clock::now());
+          tts_ms =
+              std::chrono::duration<double, std::milli>(pcm_res.value().first_audio_time - t_g1)
+                  .count();
+          first_pcm_samples = pcm_res.value().first_samples;
+          (void)sm.on_event(Event::kFirstAudioReady, pcm_res.value().first_audio_time);
           first_audio_emitted = true;
         }
       }
@@ -427,8 +433,9 @@ int run_voice_loop(const CliArgs& args) {
       llm_tts_latencies.push_back(llm_tts_ms);
       total_latencies.push_back(tot_ms);
       std::printf(
-          "turn=%02d total=%.1fms (stt=%.1fms llm+tts=%.1fms) emotion=%s samples=%zu chunk='%s'\n",
-          turn + 1, tot_ms, stt_ms, llm_tts_ms,
+          "turn=%02d total=%.1fms (stt=%.1f prompt=%.1f gen=%.1f/%dtok tts=%.1f) emotion=%s "
+          "samples=%zu chunk='%s'\n",
+          turn + 1, tot_ms, stt_ms, llm_prompt_ms, llm_gen_ms, gen_tokens, tts_ms,
           std::string(emotion_to_string(emotion_parser.emotion())).c_str(), first_pcm_samples,
           first_chunk_text.c_str());
       (void)sm.on_event(Event::kPlaybackComplete);
