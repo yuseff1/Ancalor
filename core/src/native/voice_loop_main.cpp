@@ -57,6 +57,14 @@ struct LlamaSamplerDeleter {
   }
 };
 
+struct LlamaBatchDeleter {
+  void operator()(llama_batch_ext* b) const noexcept {
+    if (b != nullptr) {
+      llama_batch_ext_free(b);
+    }
+  }
+};
+
 struct PiperDeleter {
   void operator()(piper_synthesizer* p) const noexcept {
     if (p != nullptr) {
@@ -69,6 +77,7 @@ using WhisperPtr = std::unique_ptr<whisper_context, WhisperDeleter>;
 using LlamaModelPtr = std::unique_ptr<llama_model, LlamaModelDeleter>;
 using LlamaContextPtr = std::unique_ptr<llama_context, LlamaContextDeleter>;
 using LlamaSamplerPtr = std::unique_ptr<llama_sampler, LlamaSamplerDeleter>;
+using LlamaBatchPtr = std::unique_ptr<llama_batch_ext, LlamaBatchDeleter>;
 using PiperPtr = std::unique_ptr<piper_synthesizer, PiperDeleter>;
 
 void set_cpu_affinity(const std::vector<int>& cpus) noexcept {
@@ -145,21 +154,21 @@ std::string token_to_string(const llama_vocab* vocab, llama_token token) {
   return buf;
 }
 
-Status decode_tokens(llama_context* ctx, const std::vector<llama_token>& tokens,
-                     int32_t start_pos) {
-  llama_batch batch = llama_batch_init(static_cast<int32_t>(tokens.size()), 0, 1);
+Status decode_tokens(llama_context* ctx, llama_batch_ext* batch,
+                     const std::vector<llama_token>& tokens, int32_t start_pos) {
+  llama_batch_ext_clear(batch);
   for (std::size_t i = 0; i < tokens.size(); ++i) {
-    batch.token[i] = tokens[i];
-    batch.pos[i] = start_pos + static_cast<int32_t>(i);
-    batch.n_seq_id[i] = 1;
-    batch.seq_id[i][0] = 0;
-    batch.logits[i] = (i + 1 == tokens.size()) ? 1 : 0;
+    const int32_t idx = llama_batch_ext_add_token(batch, 0, tokens[i]);
+    if (idx < 0) {
+      return Error{ErrorCode::kEngineError, "llama_batch_ext_add_token failed"};
+    }
+    const llama_pos pos = start_pos + static_cast<llama_pos>(i);
+    (void)llama_batch_ext_set_pos(batch, idx, &pos);
+    (void)llama_batch_ext_set_output_logits(batch, idx, i + 1 == tokens.size());
   }
-  batch.n_tokens = static_cast<int32_t>(tokens.size());
-  const int rc = llama_decode(ctx, batch);
-  llama_batch_free(batch);
+  const int32_t rc = llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch);
   if (rc != 0) {
-    return Error{ErrorCode::kEngineError, "llama_decode failed with code " + std::to_string(rc)};
+    return Error{ErrorCode::kEngineError, "llama_process failed with code " + std::to_string(rc)};
   }
   return Unit{};
 }
@@ -241,6 +250,11 @@ int run_voice_loop(const CliArgs& args) {
   const llama_vocab* vocab = llama_model_get_vocab(model.get());
   LlamaSamplerPtr sampler(llama_sampler_chain_init(llama_sampler_chain_default_params()));
   llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
+  LlamaBatchPtr batch(llama_batch_ext_init(lctx.get()));
+  if (!batch) {
+    std::cerr << "ERROR: failed to init llama_batch_ext\n";
+    return 1;
+  }
 
   const std::string sys_prompt =
       "<|im_start|>system\n"
@@ -249,7 +263,7 @@ int run_voice_loop(const CliArgs& args) {
       "sentence.<|im_end|>\n";
   const auto sys_tokens = tokenize_text(vocab, sys_prompt, true, true);
   set_cpu_affinity({6, 7});
-  if (const auto st = decode_tokens(lctx.get(), sys_tokens, 0); !st) {
+  if (const auto st = decode_tokens(lctx.get(), batch.get(), sys_tokens, 0); !st) {
     std::cerr << "ERROR: " << st.error().message << "\n";
     return 1;
   }
@@ -350,7 +364,7 @@ int run_voice_loop(const CliArgs& args) {
     const std::string user_turn =
         "<|im_start|>user\n" + transcript + "<|im_end|>\n<|im_start|>assistant\n";
     const auto user_tokens = tokenize_text(vocab, user_turn, false, true);
-    if (const auto st = decode_tokens(lctx.get(), user_tokens, n_sys_tokens); !st) {
+    if (const auto st = decode_tokens(lctx.get(), batch.get(), user_tokens, n_sys_tokens); !st) {
       std::cerr << "ERROR: " << st.error().message << "\n";
       return 1;
     }
@@ -383,7 +397,7 @@ int run_voice_loop(const CliArgs& args) {
         first_audio_emitted = true;
         break;
       }
-      if (const auto st = decode_tokens(lctx.get(), {tok}, cur_pos++); !st) {
+      if (const auto st = decode_tokens(lctx.get(), batch.get(), {tok}, cur_pos++); !st) {
         std::cerr << "ERROR: " << st.error().message << "\n";
         return 1;
       }
