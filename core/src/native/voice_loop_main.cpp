@@ -435,9 +435,9 @@ int run_voice_loop(const CliArgs& args) {
       total_latencies.push_back(tot_ms);
       std::printf(
           "turn=%02d total=%.1fms (stt=%.1f prompt=%.1f/%zutok gen=%.1f/%dtok tts=%.1f) "
-          "tx='%s' chunk='%s'\n",
+          "samples=%zu tx='%s' chunk='%s'\n",
           turn + 1, tot_ms, stt_ms, llm_prompt_ms, user_tokens.size(), llm_gen_ms, gen_tokens,
-          tts_ms, transcript.c_str(), first_chunk_text.c_str());
+          tts_ms, first_pcm_samples, transcript.c_str(), first_chunk_text.c_str());
       (void)sm.on_event(Event::kPlaybackComplete);
     }
   }
