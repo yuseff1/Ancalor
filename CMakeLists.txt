@@ -17,6 +17,7 @@ add_library(ancalor_core STATIC
   core/src/sentence_chunker.cpp
   core/src/state_machine.cpp
   core/src/version.cpp
+  core/src/vision_trigger.cpp
 )
 
 target_include_directories(ancalor_core
@@ -48,6 +49,7 @@ if(ANCALOR_BUILD_TESTS)
     core/tests/spsc_ring_buffer_test.cpp
     core/tests/state_machine_test.cpp
     core/tests/version_test.cpp
+    core/tests/vision_trigger_test.cpp
   )
 
   target_link_libraries(ancalor_tests

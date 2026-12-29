@@ -241,3 +241,46 @@ enum class Emotion { Neutral, Happy, Angry, Thinking, Listening, Talking };
 | LLM first clause generation (4 to 6 tokens @ 9.0 tok/s) | <= 500 |
 | Piper first PCM audio synthesis (`libpiper.so` resident) | <= 100 |
 | **Total end-of-speech to first audio out** | **< 1,500 ms (median and p90 logged over N=20)** |
+
+---
+
+## Phase 4: Eyes (on-demand VLM triggered by voice)
+
+Phase 4 adds triggered vision using `Qwen3VL-2B-Instruct-Q4_K_M.gguf` + `mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf` via `llama-mtmd-cli` (and `libmtmd.so` for Phase 5 JNI). Vision NEVER runs continuously; it executes only when `ancalor::should_trigger_vision(transcript)` matches an explicit visual intent (English or Spanish).
+
+### Components
+
+1. `VisionTrigger` (`core/include/ancalor/vision_trigger.hpp`, `core/src/vision_trigger.cpp`): case-insensitive, accent-tolerant phrase matcher that returns `true` only for explicit visual queries ("what do you see", "look at", "what is this", "describe what", "que ves", "mira esto", "que hay en"). Unit-tested with Catch2.
+2. Camera capture (`termux-camera-photo` in Phase 4 terminal mode; CameraX in Phase 5 app) or fixed 336x336 desk-scene golden images in `bench/data/desk_scenes/`.
+3. `llama-mtmd-cli` (`ggml-org/llama.cpp@333ab2e`): runs `Qwen3VL-2B-Instruct-Q4_K_M.gguf` + `mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf` on demand, resized to `<= 336px` so image encoding stays fast on CPU (`< 5 s` gate).
+4. `bench/bench_phase4.py` + `scripts/bench_phase4.sh`: runs 10 fixed desk-scene images through `llama-mtmd-cli`, checks expected object keywords, records latency per scene (median and p90), and verifies `>= 8/10` accuracy in `< 5 s`.
+
+### Data flow (Phase 4)
+
+```text
+User speech transcript -> should_trigger_vision(transcript)
+  - false -> normal Phase 3 text-only voice loop (zero vision RAM/CPU cost)
+  - true  -> capture 1 frame (or load golden desk image, resized <= 336px)
+          -> llama-mtmd-cli -m Qwen3VL-2B-Instruct-Q4_K_M.gguf --mmproj mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf --image <frame.jpg>
+          -> spoken answer via Piper TTS
+```
+
+### Threads and ownership
+
+- On-demand invocation: vision runs sequentially when triggered, never in a background frame loop.
+- Thread count pinned via `taskset -c 6,7 -t 2` (or `-t 4` if faster for vision encoder — swept on device before logging).
+
+### Failure modes and handling
+
+| Failure mode | Cause | Handling |
+|---|---|---|
+| Latency >= 5 s per image | Raw high-res phone photo (4000x3000) produces too many visual patches | Downscale captured frame to `<= 336px` on the long edge before feeding `llama-mtmd-cli`. |
+| False vision trigger on normal chat | Over-broad keyword match (e.g. "I see what you mean") | `VisionTrigger` matches explicit visual-request phrases and unit tests verify non-visual "I see" returns `false`. |
+| `termux-camera-photo` permission denied | Android `CAMERA` permission not granted to Termux:API | Log honestly in known limitations; validate the 10-scene accuracy + `< 5 s` latency gate on 10 real golden desk-scene images. |
+
+### Latency budget (Phase 4 gate)
+
+| Metric | Gate requirement |
+|---|---|
+| Desk scene accuracy | >= 8 of 10 scenes correctly described |
+| End-to-end vision latency per scene | < 5,000 ms |

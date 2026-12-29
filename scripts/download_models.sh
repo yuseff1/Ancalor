@@ -90,6 +90,14 @@ download_phase3() {
     "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/low/en_US-lessac-low.onnx.json"
 }
 
+download_phase4() {
+  download_phase1
+  download_verified \
+    "https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF/resolve/main/mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf" \
+    "$MODELS_DIR/mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf" \
+    "f9a68fabba69c3b81e153367b2c7521030b0fa8bb0de400c9599c8e6725f9c82"
+}
+
 case "$TARGET" in
   phase1)
     download_phase1
@@ -100,13 +108,17 @@ case "$TARGET" in
   phase3)
     download_phase3
     ;;
+  phase4)
+    download_phase4
+    ;;
   all)
     download_phase1
     download_phase2
     download_phase3
+    download_phase4
     ;;
   *)
-    echo "Usage: $0 [phase1|phase2|phase3|all]" >&2
+    echo "Usage: $0 [phase1|phase2|phase3|phase4|all]" >&2
     exit 1
     ;;
 esac
