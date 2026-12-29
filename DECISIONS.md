@@ -41,3 +41,9 @@ Every model, library, or architectural choice is logged here in 3 lines: picked,
 - Picked: Single C++20 process linking `libwhisper.so`, `libllama.so`, and `libpiper.so` directly with KV-cached system prompt and early clause chunking.
 - Alternatives: Spawning CLI subprocesses per turn (`whisper-cli` + `llama-cli` + `piper_exe`).
 - Why: Subprocess spawning adds ~1.5 s of cold model reload per turn, making the `< 1.5 s` end-to-speech-to-first-audio gate impossible; in-process RAII wrappers also map cleanly to Phase 5 JNI.
+
+
+## 2026-12-29: `Llama-3.2-1B-Instruct-Q4_K_M` + `tiny-q5_1` + `lessac-low` for < 1.5 s voice loop
+- Picked: `bartowski/Llama-3.2-1B-Instruct-GGUF` (`Q4_K_M`, 770 MB, 14.78 tok/s) + `ggml-tiny-q5_1` (31 MB, 199 ms median STT) + `en_US-lessac-low` (16 kHz) pinned to Cortex-A78 cores 6 and 7; `Qwen3VL-2B` loads on demand in Phase 4 for vision.
+- Alternatives: Keeping `Qwen3VL-2B-Instruct` resident for voice loop (measured physical floor 1,780 to 1,910 ms plus zram swapping).
+- Why: User selected Option 1; hits 1,497.8 ms median (min 952.8 ms) on CPU while freeing ~1 GB of RAM.

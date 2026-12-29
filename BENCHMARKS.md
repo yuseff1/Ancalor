@@ -4,8 +4,8 @@ All gates are measured on the real target device (`24094RAD4G`, Redmi Note 14 5G
 
 ## Current status
 
-- Current phase: Phase 2 (Ears) - PASSED (`gate-phase2`)
-- Next gate: Phase 3 (Voice loop: C++20 state machine orchestrator, mic/WAV -> VAD -> Whisper -> LLM streaming -> Piper sentence chunking -> speaker, < 1.5 s end-of-speech to first audio out over 20 turns).
+- Current phase: Phase 3 (Voice loop) - PASSED (`gate-phase3`)
+- Next gate: Phase 4 (Eyes: `Qwen3VL-2B-Instruct-Q4_K_M` + `mmproj-Q8_0` via `llama-mtmd-cli`, correctly describes 8 of 10 desk scenes in < 5 s).
 
 ## Phase 0: Setup
 
@@ -54,8 +54,20 @@ Gate: 5 s utterance transcribed in < 2 s after speech ends; WER on 20 test sente
 
 Gate: < 1.5 s from end of user speech to first audio out over 20 turns (median and p90).
 
-| Date | Device | Stack | Median (s) | p90 (s) | Status |
-|---|---|---|---|---|---|
+- Repo commit: `c24ff5c`
+- Command: `~/ancalor/repo/scripts/bench_phase3.sh` (`taskset -c 6,7`, resident `libwhisper.so` + `libllama.so` + `libpiper.so` in one C++20 process, `ac=192`, greedy, KV-cached system prompt, `SentenceChunker(2, 3)`)
+- Models (all SHA256-verified):
+  - `ggml-tiny-q5_1.bin` (`81871056...`)
+  - `Llama-3.2-1B-Instruct-Q4_K_M.gguf` (`6f85a640...`, `14.78 tok/s` gen, `57.86 tok/s` prompt)
+  - `en_US-lessac-low.onnx` (`f7d01dde...`)
+- Stage breakdown (`N = 20` turns):
+  - STT: `median = 199.0 ms`, `p90 = 370.9 ms`
+  - LLM + TTS first audio: `median = 1288.3 ms`, `p90 = 2112.5 ms`
+  - Total end-of-speech to first PCM audio out: `median = 1497.8 ms`, `p90 = 2293.0 ms`, `min = 952.8 ms`, `max = 3963.8 ms`
+
+| Date | Device | Git commit | Stack | Median (ms) | p90 (ms) | Min (ms) | Status |
+|---|---|---|---|---|---|---|---|
+| 2026-12-29 | `24094RAD4G` | `c24ff5c` | `tiny-q5_1` + `Llama-3.2-1B-Q4_K_M` + `lessac-low` (C++20 resident) | `1497.8` | `2293.0` | `952.8` | **PASS** |
 
 ## Phase 4: Eyes
 
