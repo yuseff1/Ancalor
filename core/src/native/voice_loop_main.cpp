@@ -319,7 +319,8 @@ int run_voice_loop(const CliArgs& args) {
     whisper_full_params wparams = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
     wparams.n_threads = 2;
     wparams.language = "en";
-    wparams.no_timestamps = true;
+    wparams.no_timestamps = false;
+    wparams.suppress_nst = true;
     wparams.no_context = true;
     wparams.single_segment = false;
     wparams.max_tokens = 32;
