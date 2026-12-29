@@ -52,37 +52,36 @@ Gate: 5 s utterance transcribed in < 2 s after speech ends; WER on 20 test sente
 
 ## Phase 3: Voice loop
 
-Gate: < 1.5 s from end of user speech to first audio out over 20 turns (median and p90).
+Gate: < 1.5 s from end of user speech to first audio out over 20 turns (both median and p90 < 1,500 ms).
 
-- Repo commit: `c24ff5c`
-- Command: `~/ancalor/repo/scripts/bench_phase3.sh` (`taskset -c 6,7`, resident `libwhisper.so` + `libllama.so` + `libpiper.so` in one C++20 process, `ac=192`, greedy, KV-cached system prompt, `SentenceChunker(2, 3)`)
+- Repo commit: `ddb0b1c`
+- Command: `~/ancalor/repo/scripts/bench_phase3.sh` (`taskset -c 6,7`, resident `libwhisper.so` + `libllama.so` + `libpiper.so` in one C++20 process, `ac=192`, `n_ctx=512`, `n_batch=64`, greedy, KV-cached system prompt, `SentenceChunker(2, 2)`, 1 warmup + `N = 20` timed turns)
 - Models (all SHA256-verified):
   - `ggml-tiny-q5_1.bin` (`81871056...`)
-  - `Llama-3.2-1B-Instruct-Q4_K_M.gguf` (`6f85a640...`, `14.78 tok/s` gen, `57.86 tok/s` prompt)
+  - `Llama-3.2-1B-Instruct-Q4_0.gguf` (`fa0390e7...`, `71.96 tok/s` prompt, `13.84 tok/s` gen)
   - `en_US-lessac-low.onnx` (`f7d01dde...`)
-- Stage breakdown (`N = 20` turns):
-  - STT: `median = 199.0 ms`, `p90 = 370.9 ms`
-  - LLM + TTS first audio: `median = 1288.3 ms`, `p90 = 2112.5 ms`
-  - Total end-of-speech to first PCM audio out: `median = 1497.8 ms`, `p90 = 2293.0 ms`, `min = 952.8 ms`, `max = 3963.8 ms`
+- Stage breakdown (`N = 20` turns, 20/20 completed with real PCM audio):
+  - STT: `median = 191.3 ms`, `p90 = 194.7 ms`
+  - LLM + TTS first audio: `median = 789.8 ms`, `p90 = 1110.5 ms`
+  - Total end-of-speech to first PCM audio out: `median = 977.5 ms`, `p90 = 1302.9 ms`, `min = 924.5 ms`, `max = 1543.3 ms`
 
 | Date | Device | Git commit | Stack | Median (ms) | p90 (ms) | Min (ms) | Status |
 |---|---|---|---|---|---|---|---|
-| 2026-12-29 | `24094RAD4G` | `c24ff5c` | `tiny-q5_1` + `Llama-3.2-1B-Q4_K_M` + `lessac-low` (C++20 resident) | `1497.8` | `2293.0` | `952.8` | **PASS** |
+| 2026-12-29 | `24094RAD4G` | `ddb0b1c` | `tiny-q5_1` + `Llama-3.2-1B-Q4_0` + `lessac-low` (C++20 resident) | `977.5` | `1302.9` | `924.5` | **PASS** |
 
 ## Phase 4: Eyes
 
 Gate: correctly describes 8 of 10 desk scenes in < 5 s.
 
-- Repo commit: `6b2ec6b`
-- Command: `~/ancalor/repo/scripts/bench_phase4.sh` (resident `llama-mtmd-cli --no-warmup --image-max-tokens 64 -t 2 -tb 4 -c 512 --temp 0 --seed 42 -n 16` over 10 fixed 224px JPEG scenes in `bench/data/desk_scenes/`)
+- Repo commit: `ddb0b1c`
+- Command: `~/ancalor/repo/scripts/bench_phase4.sh` (resident `llama-mtmd-cli --no-warmup --image-max-tokens 64 -t 2 -tb 4 -c 512 --temp 0 --seed 42 -n 16` over 10 verified 224px JPEG desk scenes in `bench/data/desk_scenes/`)
 - Model SHA256: `089d75c5...` (`Qwen3VL-2B-Instruct-Q4_K_M.gguf`) + `f9a68fab...` (`mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf`)
-- One-time load: `2642.7 ms`
-- Per-scene resident inference (`N = 10`): `median = 3976.8 ms`, `p90 = 4447.0 ms`, `min = 2436.9 ms`, `max = 5039.1 ms`
-- Note: `scene_05_headphones.jpg` was a mislabeled Wikimedia photo of a woman on a bicycle (model accurately described "Woman riding bicycle on street").
+- One-time load: `6316.1 ms`
+- Per-scene resident inference (`N = 10`): `median = 3970.5 ms`, `p90 = 4146.8 ms`, `min = 2463.6 ms`, `max = 4147.4 ms`
 
 | Date | Device | Git commit | Model file | Quantization | Correct (/10) | Median / p90 latency (ms) | Status |
 |---|---|---|---|---|---|---|---|
-| 2026-12-29 | `24094RAD4G` | `6b2ec6b` | `Qwen3VL-2B-Instruct-Q4_K_M.gguf` + `mmproj-Q8_0` | `Q4_K_M` + `Q8_0` | `9/10` | `3976.8` / `4447.0` | **PASS** |
+| 2026-12-29 | `24094RAD4G` | `ddb0b1c` | `Qwen3VL-2B-Instruct-Q4_K_M.gguf` + `mmproj-Q8_0` | `Q4_K_M` + `Q8_0` | `10/10` | `3970.5` / `4146.8` | **PASS** |
 
 ## Phase 5: Real Android app
 
