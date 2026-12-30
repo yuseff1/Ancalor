@@ -4,8 +4,9 @@ All gates are measured on the real target device (`24094RAD4G`, Redmi Note 14 5G
 
 ## Current status
 
-- Current phase: Phase 4 (Eyes) - PASSED (`gate-phase4`)
-- Next gate: Phase 5 (Real Android app: Kotlin + JNI to C++20 core, foreground service, AEC/NS, barge-in <= 300 ms 10/10, 30-min airplane-mode soak).
+- Completed gates: Phase 0 (`gate-phase0`), Phase 1 (`gate-phase1`), Phase 2 (`gate-phase2`), Phase 3 (`gate-phase3`), Phase 4 (`gate-phase4`), Phase 5 (`gate-phase5`).
+- Phase 6 (ESP32 body): parked until ESP32 hardware is available.
+- Current phase: Phase 7 (Acceleration + `TinyASR` streaming STT + end-to-end optimization).
 
 ## Phase 0: Setup
 

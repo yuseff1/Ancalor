@@ -326,3 +326,59 @@ Phase 5 wraps the C++20 `ancalor_core` + native engines into a single-screen OLE
 | Voice loop latency inside app | Within 5% of Phase 3 terminal median (`977.5 ms`) and p90 (`1,302.9 ms`) |
 | Barge-in TTS stop | <= 300 ms (10 of 10) |
 | Airplane-mode soak | 30 minutes without crashing |
+
+---
+
+## Phase 7: Acceleration and end-to-end latency optimization
+
+Phase 6 (ESP32 body) is parked until ESP32 hardware is available. Phase 7 targets the three measured latency bottlenecks on `24094RAD4G` (Dimensity 7025-Ultra: 2x Cortex-A78 + 6x Cortex-A55, PowerVR BXM-8-256 GPU with `/vendor/lib64/libOpenCL.so` and `/vendor/lib64/hw/vulkan.mtk.so`, MediaTek NeuroPilot `/vendor/lib64/libneuron_runtime.5.so`).
+
+### Measured baseline (Phase 5, `3f81a02`)
+
+Total end-of-speech to first audio out is `835.5 ms` median (`1,067.3 ms` p90):
+- STT (`whisper.cpp` `ggml-tiny-q5_1.bin`, non-streaming): `~182 ms` (22%)
+- LLM prefill + first 2-word decode (`llama.cpp` CPU, `Llama-3.2-1B-Instruct-Q4_0.gguf`, 2x Cortex-A78): `~550 ms` (66%)
+- TTS first chunk (`libpiper` `en_US-lessac-low.onnx`): `~100 ms` (12%)
+
+### Components
+
+1. **LiteRT-LM Android backend (`com.google.ai.edge.litertlm:litertlm-android`)**: benchmarks GPU (PowerVR BXM-8-256 via OpenCL) vs CPU (XNNPACK + KleidiAI) on ungated `.litertlm` models (`Qwen2.5-1.5B-Instruct`, `Qwen3-0.6B`) directly inside the Android app, reporting TTFT, decode tok/s, battery %/hr, and 10-minute battery temperature against CPU `llama.cpp`.
+2. **`llama.cpp` ARM/GPU backend tests**: evaluates `-DGGML_CPU_KLEIDIAI=ON` (Arm KleidiAI `dotprod` micro-kernels) and `-DGGML_VULKAN=ON` (PowerVR BXM-8-256 Vulkan compute) on the exact same `Llama-3.2-1B-Instruct-Q4_0.gguf` and `Qwen3VL-2B-Instruct-Q4_K_M.gguf` weights so the CPU vs accelerator comparison is strictly apples-to-apples.
+3. **Telegram `TinyASR` (`dkaraush/tinyasr`, Apache-2.0, `c-api` + `TelegramMessenger/TinyASR` `en-es-it-pt.tzf`)**: streaming Zipformer RNN-T/TDT + built-in Silero VAD and end-of-turn head. Audio is encoded chunk-by-chunk *during* speech so end-of-speech finalization drops from `~182 ms` (`whisper.cpp`) toward `< 35 ms`, while covering both English and Spanish in one ~35 MB INT4 pack. Benchmarked head-to-head against `whisper.cpp` on the 20-sentence EN/ES golden set for both latency and WER.
+4. **Live mic-to-speaker loop in `MainActivity.kt`**: wires `AudioPipeline.startCapture()` -> VAD -> streaming STT -> LLM -> Piper -> `AudioTrack` with live barge-in so every speedup is verified in real voice conversation.
+
+### Data flow (Phase 7 target)
+
+```text
+AudioRecord (16 kHz, AEC+NS)
+   -> SpscRingBuffer (lock-free, zero alloc)
+   -> TinyASR streaming chunks DURING speech (or whisper.cpp fallback)
+   -> Speech-end EOU (< 35 ms final text)
+   -> Accelerated LLM backend (fastest verified winner: LiteRT-LM GPU/CPU vs llama.cpp KleidiAI/Vulkan)
+   -> SentenceChunker(2, 2) -> libpiper -> AudioTrack (barge-in <= 300 ms)
+```
+
+### Threads and ownership
+
+| Thread | Owner | Responsibility |
+|---|---|---|
+| Main / UI thread | Jetpack Compose | Renders `AncalorEyes` Canvas (< 16 ms/frame), never blocks on JNI or audio |
+| Audio capture thread | `AudioPipeline` | Reads 16 kHz mono frames from `AudioRecord` (AEC+NS), checks RMS barge-in, feeds streaming STT / ring buffer |
+| Inference thread | C++20 JNI or LiteRT-LM engine | Runs STT finalization + accelerated LLM + Piper synthesis off the UI thread |
+| Playback thread | `AudioPipeline` | Streams Piper PCM into `AudioTrack`, flushes immediately on `triggerBargeIn()` |
+
+### Failure modes and handling
+
+| Failure mode | Cause | Handling |
+|---|---|---|
+| PowerVR OpenCL/Vulkan driver rejects FP16/INT4 shader or falls back to CPU | Imagination BXM-8-256 mobile GPU driver limitations | Detect actual backend execution time + logcat driver messages; never claim GPU acceleration if it silently falls back to CPU; log real numbers honestly in `BENCHMARKS.md`. |
+| `TinyASR` WER regresses on Spanish/English vs `whisper.cpp` | INT4 Zipformer vs Whisper `base-q5_1` | Measure exact EN + ES WER on the same 20 golden WAVs before replacing `whisper.cpp`. Keep whichever wins on real numbers. |
+| Thermal throttling over 10-minute sustained GPU/NPU load | SoC power envelope (~4-5 W sustained) | Measure TTFT, tok/s, battery %/hr, and battery temperature at minute 0 and minute 10 for every backend in `BENCHMARKS.md`. |
+
+### Latency & gate budget (Phase 7)
+
+| Metric | Baseline (CPU `llama.cpp`) | Target |
+|---|---|---|
+| Before/after table in `BENCHMARKS.md` | `Llama-3.2-1B-Q4_0` + `Qwen3VL-2B-Q4_K_M` | Complete table: TTFT, tok/s, battery %/hr, temp @ 10 min |
+| STT end-of-speech latency | `182 ms` (`whisper tiny-q5_1`) | `< 40 ms` (`TinyASR` streaming) |
+| End-to-end voice loop median | `835.5 ms` | `< 500 ms` (target) |
