@@ -40,6 +40,9 @@ class MainActivity : ComponentActivity() {
     private var nativeHandle: Long = 0L
     private val audioPipeline = AudioPipeline()
     private val worker = Executors.newSingleThreadExecutor()
+    @Volatile
+    private var liveLoopRunning = false
+    private var liveLoopThread: Thread? = null
 
     private val micPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -48,6 +51,7 @@ class MainActivity : ComponentActivity() {
         if (granted) {
             startVoiceService()
             uiState = uiState.copy(error = null, eyeState = EyeState.IDLE, micEnabled = true)
+            startLiveVoiceLoop()
         } else {
             uiState = uiState.copy(
                 micEnabled = false,
@@ -71,6 +75,11 @@ class MainActivity : ComponentActivity() {
 
         if (hasMicPermission) {
             startVoiceService()
+            if (intent?.getBooleanExtra("run_bench_phase5", false) != true &&
+                intent?.getStringExtra("demo_state") == null
+            ) {
+                startLiveVoiceLoop()
+            }
         }
         applyDebugIntent(intent)
 
@@ -155,6 +164,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        liveLoopRunning = false
+        liveLoopThread?.interrupt()
         audioPipeline.release()
         if (nativeHandle != 0L) {
             NativeBridge.nativeDestroy(nativeHandle)
@@ -194,6 +205,105 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra("run_bench_phase5", false)) {
             runInAppPhase5Benchmark()
         }
+    }
+
+    private fun startLiveVoiceLoop() {
+        if (liveLoopRunning) return
+        liveLoopRunning = true
+        liveLoopThread = Thread({
+            if (!NativeBridge.ensureLoaded()) {
+                runOnUiThread {
+                    uiState = uiState.copy(error = AncalorError("Voice core missing.", "Retry."))
+                }
+                liveLoopRunning = false
+                return@Thread
+            }
+            val baseDir = getExternalFilesDir(null)
+            if (baseDir == null) {
+                liveLoopRunning = false
+                return@Thread
+            }
+            val modelsDir = File(baseDir, "models")
+            val espeakDir = File(baseDir, "espeak-ng-data")
+            if (nativeHandle == 0L) {
+                nativeHandle = NativeBridge.nativeCreate(
+                    File(modelsDir, "ggml-tiny-q5_1.bin").absolutePath,
+                    File(modelsDir, "Llama-3.2-1B-Instruct-Q4_0.gguf").absolutePath,
+                    File(modelsDir, "en_US-lessac-low.onnx").absolutePath,
+                    espeakDir.absolutePath,
+                )
+            }
+            if (nativeHandle == 0L || !audioPipeline.startCapture()) {
+                runOnUiThread {
+                    uiState = uiState.copy(error = AncalorError("Audio init failed.", "Retry."))
+                }
+                liveLoopRunning = false
+                return@Thread
+            }
+
+            val frame = ShortArray(1600) // 100 ms @ 16 kHz
+            val utterance = ArrayList<Short>(16000 * 6)
+            var inSpeech = false
+            var silenceFrames = 0
+
+            while (liveLoopRunning && !Thread.currentThread().isInterrupted) {
+                val n = audioPipeline.readFrame(frame)
+                if (n <= 0) continue
+                if (!uiState.micEnabled) {
+                    inSpeech = false
+                    utterance.clear()
+                    continue
+                }
+                val isVoice = audioPipeline.isSpeechFrame(frame, n)
+                if (audioPipeline.isSpeaking()) {
+                    if (isVoice) {
+                        audioPipeline.triggerBargeIn()
+                        NativeBridge.nativeBargeIn(nativeHandle)
+                        runOnUiThread { uiState = uiState.copy(eyeState = EyeState.LISTENING) }
+                    }
+                    continue
+                }
+                if (isVoice) {
+                    if (!inSpeech) {
+                        inSpeech = true
+                        utterance.clear()
+                        runOnUiThread { uiState = uiState.copy(eyeState = EyeState.LISTENING) }
+                    }
+                    silenceFrames = 0
+                    for (i in 0 until n) utterance.add(frame[i])
+                } else if (inSpeech) {
+                    for (i in 0 until n) utterance.add(frame[i])
+                    silenceFrames++
+                    if (silenceFrames >= 6 || utterance.size >= 16000 * 8) { // 600 ms silence or 8 s max
+                        inSpeech = false
+                        silenceFrames = 0
+                        val pcm = ShortArray(utterance.size) { utterance[it] }
+                        utterance.clear()
+                        runOnUiThread { uiState = uiState.copy(eyeState = EyeState.THINKING) }
+                        if (NativeBridge.nativeProcessTurn(nativeHandle, pcm)) {
+                            val reply = NativeBridge.nativeGetLastReply(nativeHandle)
+                            val outPcm = NativeBridge.nativeGetLastPcm(nativeHandle)
+                            val totalMs = NativeBridge.nativeGetLastTotalMs(nativeHandle).toInt()
+                            runOnUiThread {
+                                uiState = uiState.copy(
+                                    eyeState = EyeState.SPEAKING,
+                                    subtitleText = reply,
+                                    debugMetrics = DebugMetrics(voiceLoopMs = totalMs),
+                                )
+                            }
+                            if (outPcm != null && outPcm.isNotEmpty()) {
+                                audioPipeline.playPcm16(outPcm)
+                            }
+                        }
+                        runOnUiThread {
+                            uiState = uiState.copy(
+                                eyeState = if (uiState.micEnabled) EyeState.IDLE else EyeState.MUTED,
+                            )
+                        }
+                    }
+                }
+            }
+        }, "AncalorLiveLoop").apply { start() }
     }
 
     private fun runInAppPhase5Benchmark() {
